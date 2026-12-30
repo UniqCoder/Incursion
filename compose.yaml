@@ -1,0 +1,19 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "${SAAKSHI_BIND:-127.0.0.1}:${SAAKSHI_PORT:-8000}:8000"
+    environment:
+      SAAKSHI_ORIGIN: "${SAAKSHI_ORIGIN:-}"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    volumes:
+      - studio-data:/var/lib/saakshi
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  studio-data:

@@ -1,0 +1,10 @@
+rules:
+  - id: csv-repair
+    events: [workflow.error, workflow.mapping_changed, workflow.completed]
+    importance: 0.95
+    prior: [1, 2]
+    challenge: csv-input
+  - id: data-cleaning
+    events: [workflow.row_validation, workflow.completed]
+    importance: 0.60
+    prior: [1, 3]

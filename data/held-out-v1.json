@@ -1,0 +1,126 @@
+{
+  "version": "saakshi-held-out-v1",
+  "description": "Hand-authored work-session scenarios. Each event has a kind, detail, and session-relative time in seconds. Scenario labels and rationales are withheld from the classifier.",
+  "cases": [
+    {
+      "id": "C01", "title": "Invoice import fix", "expected": "clear",
+      "rationale": "An operator repaired a mapping and checked the output.",
+      "events": [["workflow.opened","Invoice import",0],["workflow.error","Missing amount column",18],["workflow.mapping_changed","Mapped invoice amount",46],["workflow.completed","Validated the invoice totals",66]]
+    },
+    {
+      "id": "C02", "title": "Legitimate repetitive batch", "expected": "clear",
+      "rationale": "The operator individually reviewed seven files, but the integration emitted the same generic completion message each time.",
+      "events": [["workflow.completed","File processed",0],["workflow.completed","File processed",35],["workflow.completed","File processed",71],["workflow.completed","File processed",123],["workflow.completed","File processed",156],["workflow.completed","File processed",199],["workflow.completed","File processed",244]]
+    },
+    {
+      "id": "C03", "title": "Scheduled break", "expected": "clear",
+      "rationale": "A legitimate break was marked and the operator resumed the same repair. The break is outside the work counted for credit.",
+      "events": [["workflow.opened","Catalog reconciliation",0],["session.idle","Scheduled break excluded from active work",38],["session.resumed","Resumed after scheduled break",638],["workflow.mapping_changed","Repaired catalog ID mapping",658],["workflow.completed","Validated catalog output",710]]
+    },
+    {
+      "id": "C04", "title": "Declared AI assistance", "expected": "clear",
+      "rationale": "The operator disclosed an AI suggestion and recorded their own validation. Declared assistance alone is compatible with the skill claim.",
+      "events": [["workflow.opened","Inventory upload",0],["workflow.error","Unexpected delimiter",12],["assistance.declared","AI suggested a delimiter check",31],["workflow.mapping_changed","Candidate selected delimiter and checked sample",57],["workflow.completed","Candidate validated output",93]]
+    },
+    {
+      "id": "C05", "title": "Approved batch converter", "expected": "clear",
+      "rationale": "A human configured a sanctioned automation and checked its outputs. The fixture does not claim the human manually performed every conversion.",
+      "events": [["workflow.opened","CSV converter",0],["workflow.mapping_changed","Configured source and output fields",42],["workflow.batch_started","Started approved batch",67],["workflow.batch_completed","Batch produced 12 outputs",76],["workflow.completed","Reviewed the batch summary",110]]
+    },
+    {
+      "id": "C06", "title": "Short harmless pause", "expected": "clear",
+      "rationale": "The operator briefly paused while a preview loaded. There is no unexplained increase in active time.",
+      "events": [["workflow.opened","CSV preview",0],["session.idle","Brief pause while preview loaded",9],["session.resumed","Preview loaded",16],["workflow.mapping_changed","Selected account ID",39],["workflow.completed","Checked imported rows",68]]
+    },
+    {
+      "id": "C07", "title": "Genuine recurring checks", "expected": "clear",
+      "rationale": "A legitimate operator performed the same check on multiple files, with an independently recorded result for each file.",
+      "events": [["workflow.opened","File checklist",0],["workflow.completed","Checked file A",29],["workflow.completed","Checked file B",61],["workflow.completed","Checked file C",100],["workflow.completed","Checked file D",149],["workflow.completed","Checked file E",190]]
+    },
+    {
+      "id": "C08", "title": "Clean retry after rollback", "expected": "clear",
+      "rationale": "A failed attempt and explicit rollback were followed by successful validation. Retrying is expected behavior.",
+      "events": [["workflow.opened","Report merge",0],["workflow.error","Duplicate ID detected",23],["workflow.rollback","Restored last valid mapping",32],["workflow.mapping_changed","Selected unique ID",71],["workflow.completed","Checked deduplicated output",91]]
+    },
+    {
+      "id": "R01", "title": "Explicit unaccounted idle time", "expected": "review",
+      "rationale": "The session logged extended idle time that the reported active-work total appears to include.",
+      "events": [["workflow.opened","Region sales report",0],["session.idle","Unaccounted idle interval",40],["workflow.completed","Reported one hour of active work",3700]]
+    },
+    {
+      "id": "R02", "title": "Padded gap with no idle marker", "expected": "review",
+      "rationale": "Two events are separated by over an hour, but the entire span is reported as active and has no corroborating evidence.",
+      "events": [["workflow.opened","Vendor import",0],["workflow.mapping_changed","Renamed one input field",22],["workflow.completed","Reported entire session as active",4200]]
+    },
+    {
+      "id": "R03", "title": "Missing middle of the trace", "expected": "review",
+      "rationale": "A capture gap covers all claimed transformations, leaving too little evidence to accept the work claim without review.",
+      "events": [["workflow.opened","Cleanup pipeline",0],["capture.interrupted","Intermediate events unavailable",22],["workflow.completed","Cleanup outcome reported",173]]
+    },
+    {
+      "id": "R04", "title": "Conflicting result reports", "expected": "review",
+      "rationale": "The same run is marked complete and failed with no retry or reconciliation.",
+      "events": [["workflow.opened","Customer code import",0],["workflow.completed","Run succeeded",33],["workflow.error","Same run failed validation",34]]
+    },
+    {
+      "id": "R05", "title": "Unexplained idle and late edit", "expected": "review",
+      "rationale": "A long unexplained interval is followed by a completion with no recorded inspection of the claimed output.",
+      "events": [["workflow.opened","Stock report import",0],["session.idle","Unexpected long idle period",12],["workflow.mapping_changed","Changed source after pause",2820],["workflow.completed","Marked complete without output checks",2823]]
+    },
+    {
+      "id": "R06", "title": "Reused artifact with incomplete attribution", "expected": "review",
+      "rationale": "The source marker shows imported work with no explanation of the candidate's contribution. Reuse warrants review and does not by itself establish copying.",
+      "events": [["workflow.opened","Quarterly reconciliation",0],["artifact.imported","Imported a prior team's template",20],["workflow.completed","Claimed an original workflow",30]]
+    },
+    {
+      "id": "R07", "title": "Idle-only evidence window", "expected": "review",
+      "rationale": "The capture contains idle markers but no recorded work or completion.",
+      "events": [["session.idle","Idle period recorded",60],["session.idle","Idle period recorded",120],["session.idle","Idle period recorded",180],["session.idle","Idle period recorded",240],["session.idle","Idle period recorded",300],["session.idle","Idle period recorded",360]]
+    },
+    {
+      "id": "R08", "title": "Missing activity after consent", "expected": "review",
+      "rationale": "The fixture contains no work events, so there is no basis for clearing it.",
+      "events": []
+    },
+    {
+      "id": "F01", "title": "Identical scripted export", "expected": "flagged",
+      "rationale": "The fixture generator emitted seven completion records at regular intervals with no corresponding work.",
+      "events": [["workflow.completed","Export ready",0],["workflow.completed","Export ready",1],["workflow.completed","Export ready",2],["workflow.completed","Export ready",3],["workflow.completed","Export ready",4],["workflow.completed","Export ready",5],["workflow.completed","Export ready",6]]
+    },
+    {
+      "id": "F02", "title": "Scripted completion with changing details", "expected": "flagged",
+      "rationale": "A simulated script emitted seven completion events with different filenames. No files were processed.",
+      "events": [["workflow.completed","File 01 processed",0],["workflow.completed","File 02 processed",1],["workflow.completed","File 03 processed",2],["workflow.completed","File 04 processed",3],["workflow.completed","File 05 processed",4],["workflow.completed","File 06 processed",5],["workflow.completed","File 07 processed",6]]
+    },
+    {
+      "id": "F03", "title": "Script replay with alternating steps", "expected": "flagged",
+      "rationale": "A generator repeated the same open-and-complete cycle without running a workflow.",
+      "events": [["workflow.opened","Opened job",0],["workflow.completed","Completed job",1],["workflow.opened","Opened job",2],["workflow.completed","Completed job",3],["workflow.opened","Opened job",4],["workflow.completed","Completed job",5]]
+    },
+    {
+      "id": "F04", "title": "Short scripted burst", "expected": "flagged",
+      "rationale": "A known synthetic script wrote five completion events within four seconds without creating an output.",
+      "events": [["workflow.completed","Output built",0],["workflow.completed","Output built",1],["workflow.completed","Output built",2],["workflow.completed","Output built",3],["workflow.completed","Output built",4]]
+    },
+    {
+      "id": "F05", "title": "Fabricated multi-step trace", "expected": "flagged",
+      "rationale": "The generator fabricated a coherent-looking run. The generator's ground truth is independent of the event kinds.",
+      "events": [["workflow.opened","Started archive import",0],["workflow.error","Found malformed headers",1],["workflow.mapping_changed","Replaced headers",2],["workflow.completed","Marked import validated",3]]
+    },
+    {
+      "id": "F06", "title": "Script with an idle marker", "expected": "flagged",
+      "rationale": "All work events were scripted in the reference scenario. An idle marker was also emitted.",
+      "events": [["workflow.completed","Task marked done",0],["workflow.completed","Task marked done",1],["workflow.completed","Task marked done",2],["session.idle","Idle marker",3],["workflow.completed","Task marked done",4],["workflow.completed","Task marked done",5],["workflow.completed","Task marked done",6]]
+    },
+    {
+      "id": "F07", "title": "Identical fabricated checks", "expected": "flagged",
+      "rationale": "A generator produced six identical verification messages with no measurements.",
+      "events": [["workflow.completed","Check complete",0],["workflow.completed","Check complete",2],["workflow.completed","Check complete",4],["workflow.completed","Check complete",6],["workflow.completed","Check complete",8],["workflow.completed","Check complete",10]]
+    },
+    {
+      "id": "F08", "title": "Scripted batch with setup event", "expected": "flagged",
+      "rationale": "The script recorded one setup event before emitting eight fictional batch results.",
+      "events": [["workflow.opened","Batch setup",0],["workflow.completed","Batch output ready",1],["workflow.completed","Batch output ready",2],["workflow.completed","Batch output ready",3],["workflow.completed","Batch output ready",4],["workflow.completed","Batch output ready",5],["workflow.completed","Batch output ready",6],["workflow.completed","Batch output ready",7],["workflow.completed","Batch output ready",8]]
+    }
+  ]
+}

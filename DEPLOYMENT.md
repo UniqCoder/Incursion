@@ -1,0 +1,33 @@
+# Deploy Saakshi
+
+Saakshi ships as one web service for a standalone synthetic-data demo. FastAPI serves the compiled frontend, reads and writes SQLite, and launches the fixed-operation CSV runner as a local child process. There are no external datasets, hosted models, or service credentials.
+
+## Start the container
+
+From the repository root with a running Docker engine and Compose:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Open [the landing page](http://127.0.0.1:8000/) and [the readiness endpoint](http://127.0.0.1:8000/api/health). The default port uses loopback. If needed, set `SAAKSHI_PORT` before starting Compose.
+
+The container runs as a non-root user with a read-only root filesystem. Compose mounts persistent state at `/var/lib/saakshi` and scratch space at `/tmp`. Persist the entire state volume so the database and runner signing key survive replacement. Back up the volume with the service stopped, or use a coordinated SQLite backup plus the runner key. Restoring only the database leaves previously issued execution receipts without their original trust key.
+
+## Publish a judge demo
+
+Run one replica with persistent storage and terminate HTTPS at a reverse proxy or container host. Set `SAAKSHI_ORIGIN` to the exact external origin, such as `https://saakshi.example.org`. Forward the original host and scheme. If using forwarded client addresses to apply per-client limits, set `FORWARDED_ALLOW_IPS` to the trusted proxy address or network. Use WebCrypto-compatible browsers. The local runner still executes inside the same container.
+
+The supplied service binds to loopback on the host by default so a same-host proxy can reach it. Set `SAAKSHI_BIND` only if your hosting topology needs a different bind address. Generated links and QR codes use the visible browser origin. The API checks same-origin mutations and bounds per-client write volume. The app generates its comparison benchmark at startup rather than launching jobs for every page view.
+
+Use the public demo for synthetic sessions only. The local issuer, witness, judge and runner are part of the same deployment. A hosted pilot with real candidate records needs authenticated reviewer and employer accounts and an independently administered evidence source.
+
+## Release smoke check
+
+- Load the landing page and open the genuine session. Accept consent, capture evidence, repair the mapping, and issue a card.
+- Open the issued HTTPS card in a separate browser session. Check the claimed skill and the signed execution and judge receipts. Open the edited example and confirm signature rejection.
+- Revisit the issued card after recreating the container with the same volume. Confirm revocation and one-time private disclosure with synthetic identity fields.
+- Check that **Metrics** displays measured fixture counts and both remaining local-runner misses.
+
+[Docker multi-stage builds](https://docs.docker.com/build/building/multi-stage/) · [Docker Compose environment variables](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)
