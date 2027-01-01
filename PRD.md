@@ -23,14 +23,14 @@ Saakshi turns consented workflow evidence into a privacy-first skill record. A c
 | Capture | Explicit consent and three standalone synthetic fixtures, persisted with SHA-256 links | Integrate approved signed event sources after inspecting their contracts |
 | Decision | Versioned YAML rules and a reproducible evidence-driven priority | Calibrate on labeled sessions and expose disagreements in a reviewer queue |
 | Repair | Isolated, typed mini-runner for a CSV workflow; no shell, uploaded scripts, or filesystem reads | Approved adapters for additional workflow formats and isolated execution where required |
-| Judge | Four backend-only fixture cases, generic feedback, bounded attempts | Fresh case pools, reviewer rubric and accessibility validation |
+| Judge | Six backend-only cases seeded per session, pass or fail feedback, three attempts | Fresh case pools, reviewer rubric and accessibility validation |
 | Card | Pseudonymous signed JSON, optional inferred claim, QR link, one-employer invitation, English, Marathi and Hindi verifier summaries | Standards-based disclosure with holder/audience binding and nonce consumption |
 | Trust | Separate demo witness key, same-origin issuer trust configuration, expiration, online revocation | Independent witness deployment, pinned trust roots, managed keys and authenticated issuance/revocation |
 
 Success criteria for the slice:
 
 1. Capture cannot begin without consent. Replay produces inspectable events and a reproducible agent decision.
-2. The broken workflow exhibits a visible input error. The correct repair passes four cases. A faulty or unsupported repair cannot issue a card.
+2. The broken workflow exhibits a visible input error. The correct repair passes six cases. A faulty or unsupported repair cannot issue a card.
 3. The candidate previews which claims become public. The public response contains neither original file data nor private session identifiers.
 4. The verifier checks issuer and witness signatures, digest binding, expiry and live status. Corrupt, revoked, expired and unavailable checks are distinct from successful verification.
 5. Returning to the candidate workspace restores progress. A failed exercise offers actionable retry feedback within its attempt limit.
@@ -45,7 +45,7 @@ Success criteria for the slice:
 2. Choose a synthetic persona and replay its work history. The agent routes the padded and scripted patterns to human review.
 3. Follow the agent trace and inspect why CSV repair ranked first.
 4. Restore the faulty input mapping in the challenge copy and decide how to handle invalid rows. Run the judge.
-5. On failure, see the total and retry within the attempt budget. On pass, review the tested and observed claims. Include the inferred claim only if desired.
+5. On failure, see only that a hidden case failed, then retry within the attempt budget. On pass, review the tested and observed claims. Include the inferred claim only if desired.
 6. Issue and share the card with a link or QR. Revoke it from Studio when needed.
 
 ### Employer
@@ -97,7 +97,7 @@ flowchart LR
 | Session | Opaque local ID, consent timestamp, stage, agent decision, challenge, attempts, verdict, issued card ID |
 | Event | Sequence, event type, allowlisted detail, UTC timestamp, previous digest, digest |
 | Decision | Rule version, winning skill, candidate claims, priority inputs, chosen template |
-| Verdict | Passed count, total, attempt number, acceptance state |
+| Verdict | Passed count (only on success), total, attempt number, acceptance state |
 | Witness payload | Schema, evidence digest, UTC observation timestamp, key ID |
 | Public card | Schema, card ID, per-card pseudonym, issued/expiry times, source, ledger entries, evidence head, signed witness receipt |
 | Status | Card ID and active/revoked state, with online availability surfaced separately |
@@ -110,7 +110,7 @@ Session stages are Consent → Capture → optional Human review → Challenge o
 | `GET /api/sessions/{id}` | Resume local state and inspect events, decision, challenge and verdict |
 | `POST /api/sessions/{id}/capture` | Commit the synthetic evidence and choose a challenge |
 | `POST /api/sessions/{id}/review` | Record a human disposition and choose a repair or assessment |
-| `POST /api/sessions/{id}/repair` | Submit the typed repair and receive aggregate judge output |
+| `POST /api/sessions/{id}/repair` | Submit the typed repair and receive a pass or fail verdict |
 | `POST /api/sessions/{id}/issue` | Store and return the signed card after a successful verdict |
 | `POST /api/sessions/{id}/revoke` | Revoke the session's card |
 | `POST /api/sessions/{id}/invite` | Assign one employer and selected fields, then mint a single-use access code |

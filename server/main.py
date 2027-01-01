@@ -301,6 +301,7 @@ def get_session(session_id: str):
 
 @app.post("/api/sessions/{session_id}/capture")
 def capture(session_id: str):
+    redacted = None
     with db(write=True) as connection:
         session = load_session(connection, session_id)
         if session["stage"] == "capture":
@@ -331,8 +332,16 @@ def capture(session_id: str):
                 decision=decision,
                 dossier=dossier,
             )
-            session["brief"] = llm.generate_brief(redacted)
+            session["brief"] = llm.deterministic_brief(redacted)
             save_session(connection, session)
+        if redacted is None or not llm.detect_provider()["configured"]:
+            return present(connection, session)
+    # A model call can take many seconds, so it must never run while a transaction is open.
+    brief = llm.generate_brief(redacted)
+    with db(write=True) as connection:
+        session = load_session(connection, session_id)
+        session["brief"] = brief
+        save_session(connection, session)
         return present(connection, session)
 
 
@@ -371,14 +380,16 @@ def repair(session_id: str, body: Repair):
             raise HTTPException(409, "There is no pending repair.")
         evidence = witnessed_evidence(connection, session)
         challenge = session["challenge"]
+        if challenge.get("suite") != engine.SUITE:
+            raise HTTPException(409, "This challenge version has been retired. Start a new session.")
         if body.input_path not in challenge["options"]:
             raise HTTPException(422, "Choose an input from the challenge workspace.")
         if session["attempts"] >= challenge["max_attempts"]:
             raise HTTPException(409, "Attempt limit reached. Start a new session to try again.")
-        verdict = engine.diagnose_repair(
+        verdict = engine.grade_repair(
             body.input_path,
             body.row_policy,
-            challenge.get("variant"),
+            challenge["variant"],
             header_mode=body.header_mode,
             trim_items=body.trim_items,
             amount_rule=body.amount_rule,
@@ -387,12 +398,11 @@ def repair(session_id: str, body: Repair):
         session["verdict"] = verdict
         session["submissions"][body.attempt_id] = {"request": body.model_dump(), "verdict": verdict}
         if verdict["accepted"]:
-            if challenge.get("variant"):
-                session["judge_receipt"] = envelope(connection, "judge", {
-                    "schema": "saakshi.judge.v1", "head": evidence[-1]["digest"],
-                    "suite": challenge["suite"], "variant": challenge["variant"],
-                    "skill": "csv-repair", "passed": verdict["passed"], "total": verdict["total"],
-                })
+            session["judge_receipt"] = envelope(connection, "judge", {
+                "schema": "saakshi.judge.v1", "head": evidence[-1]["digest"],
+                "suite": challenge["suite"], "variant": challenge["variant"],
+                "skill": "csv-repair", "passed": verdict["passed"], "total": verdict["total"],
+            })
             session["stage"] = "preview"
         save_session(connection, session)
         return present(connection, session)
@@ -407,6 +417,7 @@ def preview_repair(session_id: str, body: PreviewRepair):
         if body.input_path not in session["challenge"]["options"]:
             raise HTTPException(422, "Choose an input from the challenge workspace.")
         return engine.preview_repair(
+            session["challenge"]["preview_sample"],
             body.input_path,
             body.header_mode,
             body.trim_items,
@@ -431,7 +442,7 @@ def ask_agent(session_id: str, body: AskAgent):
             decision=decision,
             dossier=dossier,
         )
-        return llm.answer_question(body.question, redacted, language=body.language)
+    return llm.answer_question(body.question, redacted, language=body.language)
 
 
 @app.get("/api/agent/status")

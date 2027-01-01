@@ -3,15 +3,6 @@
 import csv
 import io
 
-PREVIEW_SAMPLE = (
-    "Item , Amount\n"
-    "  Marker , 10 \n"
-    "Bad,oops\n"
-    "Free,0\n"
-    "Neg,-4\n"
-    ",8\n"
-)
-
 
 def _normalize_headers(fieldnames, header_mode):
     if fieldnames is None:

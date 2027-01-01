@@ -10,7 +10,7 @@ const witnessSchema = z.object({
   schema: z.literal('saakshi.witness.v1'), head: digest, observed_at: time, runtime_digest: digest.optional(),
 })
 const judgeSchema = z.object({
-  schema: z.literal('saakshi.judge.v1'), head: digest, suite: z.enum(['csv-repair.v2', 'csv-repair.v3']),
+  schema: z.literal('saakshi.judge.v1'), head: digest, suite: z.enum(['csv-repair.v2', 'csv-repair.v3', 'csv-repair.v4']),
   variant: z.string().regex(/^[a-f0-9]{16}$/), skill: z.literal('csv-repair'),
   passed: z.number().int().positive(), total: z.number().int().positive(),
 }).refine((data) => data.passed === data.total && data.total === (data.suite === 'csv-repair.v2' ? 4 : 6), {

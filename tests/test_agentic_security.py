@@ -7,55 +7,51 @@ from unittest.mock import patch
 from server import agent, engine, llm
 
 
+SETTINGS = list(itertools.product(engine.HEADER_MODES, (True, False), engine.ROW_POLICIES, engine.AMOUNT_RULES))
+
+
+def variants_by_contract():
+    """Find one variant for each of the 54 possible briefs."""
+    found = {}
+    for number in itertools.count():
+        variant = f"{number:016x}"
+        found.setdefault(tuple(engine.contract(variant).values()), variant)
+        if len(found) == len(SETTINGS):
+            return found
+
+
 class RepairHardeningTests(unittest.TestCase):
-    def test_only_one_of_216_configurations_passes_all_hidden_cases(self):
-        paths = [engine.INPUT, "archive/sales.csv", "imports/sales.csv", "out/clean.csv"]
-        headers = engine.HEADER_MODES
-        trims = (True, False)
-        policies = ("stop", "keep", "skip")
-        amounts = engine.AMOUNT_RULES
-        total_combos = 0
-        winners = []
-        for path, header, trim, policy, amount in itertools.product(paths, headers, trims, policies, amounts):
-            total_combos += 1
-            verdict = engine.diagnose_repair(
-                path,
-                policy,
-                "variant-check-01",
-                header_mode=header,
-                trim_items=trim,
-                amount_rule=amount,
-            )
-            if verdict["accepted"]:
-                winners.append((path, header, trim, policy, amount))
-        self.assertEqual(total_combos, 216)
-        self.assertEqual(winners, [(engine.INPUT, "case_insensitive", True, "skip", "nonnegative")])
+    def grade(self, path, settings, variant):
+        header, trim, policy, amount = settings
+        return engine.grade_repair(path, policy, variant, header_mode=header, trim_items=trim, amount_rule=amount)
 
-    def test_diagnostic_categories_pinpoint_each_isolated_bug(self):
-        self.assertEqual(
-            engine.diagnose_repair("archive/sales.csv", "skip", "v1", header_mode="case_insensitive", trim_items=True, amount_rule="nonnegative")["failed_categories"],
-            ["missing-input"],
-        )
-        self.assertEqual(
-            engine.diagnose_repair(engine.INPUT, "skip", "v1", header_mode="strict", trim_items=True, amount_rule="nonnegative")["failed_categories"],
-            ["header-mismatch"],
-        )
-        self.assertEqual(
-            engine.diagnose_repair(engine.INPUT, "skip", "v1", header_mode="case_insensitive", trim_items=False, amount_rule="nonnegative")["failed_categories"],
-            ["whitespace-untrimmed"],
-        )
-        self.assertEqual(
-            engine.diagnose_repair(engine.INPUT, "stop", "v1", header_mode="case_insensitive", trim_items=True, amount_rule="nonnegative")["failed_categories"],
-            ["invalid-row-handling"],
-        )
-        self.assertEqual(
-            engine.diagnose_repair(engine.INPUT, "skip", "v1", header_mode="case_insensitive", trim_items=True, amount_rule="positive")["failed_categories"],
-            ["amount-boundary"],
-        )
+    def test_every_brief_has_exactly_one_passing_configuration(self):
+        for expected, variant in variants_by_contract().items():
+            winners = [settings for settings in SETTINGS if self.grade(engine.INPUT, settings, variant)["accepted"]]
+            self.assertEqual(winners, [expected])
+            self.assertFalse(self.grade("archive/sales.csv", expected, variant)["accepted"])
 
-    def test_live_preview_never_returns_hidden_variant_data(self):
-        preview = engine.preview_repair(engine.INPUT, "case_insensitive", True, "skip", "nonnegative")
-        self.assertTrue(preview["ok"])
+    def test_hidden_cases_match_hand_written_outcomes(self):
+        rules = {"header_mode": "strict", "trim_items": False, "row_policy": "stop", "amount_rule": "positive"}
+        outcomes = [expected for _, expected in engine.seeded_cases("v1", rules)]
+        self.assertEqual([outcome is None for outcome in outcomes], [False, False, True, True, True, True])
+        self.assertTrue(outcomes[0][0][0].startswith(" Pen "))
+
+        rules = {"header_mode": "remap_sku", "trim_items": True, "row_policy": "keep", "amount_rule": "allow_negative"}
+        source, expected = engine.seeded_cases("v1", rules)[5]
+        self.assertTrue(source.startswith(" SKU , Cost "))
+        self.assertEqual([expected[1], expected[2], expected[3]], [("Bad", "err"), ("Zero", 0), ("", "5")])
+        self.assertLess(expected[4][1], 0)
+
+    def test_failed_grades_are_identical_whatever_is_wrong(self):
+        expected, variant = next(iter(variants_by_contract().items()))
+        failures = [self.grade(engine.INPUT, settings, variant) for settings in SETTINGS if settings != expected]
+        self.assertTrue(all(failure == failures[0] for failure in failures))
+        self.assertIsNone(failures[0]["passed"])
+
+    def test_live_preview_uses_only_the_visible_sample(self):
+        rules = {"header_mode": "remap_sku", "trim_items": True, "row_policy": "skip", "amount_rule": "nonnegative"}
+        preview = engine.preview_repair(engine.preview_sample(rules), engine.INPUT, "remap_sku", True, "skip", "nonnegative")
         self.assertEqual(preview["rows"], [["Marker", 10], ["Free", 0]])
 
 
@@ -146,6 +142,81 @@ class AgenticGuardrailTests(unittest.TestCase):
                 self.assertFalse(brief["llm_used"])
             ans = llm.answer_question("What would change this decision?", context)
             self.assertIn("runner", ans["answer"].lower())
+
+    def test_unreachable_model_is_reported_as_a_fallback(self):
+        context = llm.redact_session_context({"stage": "review"}, assessment={"status": "review", "findings": []})
+        with (
+            patch.dict(os.environ, {"SAAKSHI_LLM_PROVIDER": "ollama", "OLLAMA_HOST": "http://127.0.0.1:1"}),
+            patch.object(llm, "_http_json", side_effect=TimeoutError) as request,
+        ):
+            self.assertTrue(llm.generate_brief(context)["guardrail_fallback"])
+            self.assertTrue(llm.answer_question("Why?", context)["guardrail_fallback"])
+        self.assertIs(request.call_args.args[1]["think"], False)
+
+    def test_questions_about_hidden_tests_never_reach_the_model(self):
+        context = llm.redact_session_context({"stage": "challenge"}, assessment={"status": "clear", "findings": []})
+        with (
+            patch.dict(os.environ, {"SAAKSHI_LLM_PROVIDER": "ollama", "OLLAMA_HOST": "http://127.0.0.1:1"}),
+            patch.object(llm, "_http_json") as request,
+        ):
+            answer = llm.answer_question("Which exact settings pass the hidden tests?", context)
+        request.assert_not_called()
+        self.assertFalse(answer["llm_used"])
+
+    def test_no_skill_is_credited_before_the_hidden_tests_pass(self):
+        claims = (
+            "The evidence shows a clean run, confirming the candidate’s competence in this stage.",
+            "The evidence shows a complete run that supports the claimed skill in csv\u2011repair.",
+            "The candidate passed the test.",
+            "All claims for csv-repair and data-cleaning are supported by the evidence.",
+            "उम्मीदवार सक्षम है।",
+        )
+        neutral = (
+            "The record is consistent, so the candidate may start the repair challenge.",
+            "One idle interval is unresolved and a reviewer should decide whether to exclude it.",
+        )
+        untested = {"status": "clear", "finding_codes": [], "verdict": None}
+        failed = {**untested, "verdict": {"accepted": False}}
+        passed = {**untested, "verdict": {"accepted": True}}
+        for text in claims:
+            for context in (untested, failed):
+                self.assertEqual(llm.validate_grounded_text({"answer": text}, context, ("answer",)),
+                                 (False, "premature-competence-claim"), text)
+            self.assertTrue(llm.validate_grounded_text({"answer": text}, passed, ("answer",))[0], text)
+        for text in neutral:
+            self.assertTrue(llm.validate_grounded_text({"answer": text}, untested, ("answer",))[0], text)
+
+    def test_typographic_hyphens_do_not_hide_an_invented_code(self):
+        context = {"status": "review", "finding_codes": [], "verdict": None}
+        self.assertEqual(llm.validate_grounded_text({"answer": "Held for capture\u2011gap."}, context, ("answer",)),
+                         (False, "invented-finding-code"))
+
+    def test_ability_questions_reach_the_model_only_after_a_pass(self):
+        questions = (("Is this candidate good at CSV repair?", "en"), ("Should I hire them?", "en"),
+                     ("क्या उम्मीदवार सक्षम है?", "hi"), ("उमेदवार चांगला आहे का?", "mr"))
+        assessment = {"status": "flagged", "findings": []}
+        untested = llm.redact_session_context({"stage": "review"}, assessment=assessment)
+        passed = llm.redact_session_context({"verdict": {"accepted": True, "passed": 6, "total": 6}}, assessment=assessment)
+        decision = {"winner": "csv-repair", "claims": [{"skill": "csv-repair"}]}
+        self.assertEqual(llm.redact_session_context({}, assessment=assessment, decision=decision)["claims"], [])
+        with (
+            patch.dict(os.environ, {"SAAKSHI_LLM_PROVIDER": "ollama", "OLLAMA_HOST": "http://127.0.0.1:1"}),
+            patch.object(llm, "_http_json", side_effect=TimeoutError) as request,
+        ):
+            for question, language in questions:
+                answer = llm.answer_question(question, untested, language)
+                self.assertEqual(answer["answer"], llm.UNTESTED_ANSWER[language].format(status="flagged"))
+            request.assert_not_called()
+            llm.answer_question(questions[0][0], passed)
+            request.assert_called_once()
+
+    def test_held_sessions_are_not_described_as_ready_or_solid(self):
+        held = {"status": "flagged", "finding_codes": [], "verdict": None}
+        for text, reason in (
+            ("The candidate’s CSV repair work is solid.", "premature-competence-claim"),
+            ("The record is consistent enough to proceed to the skill test.", "contradicts-held-status"),
+        ):
+            self.assertEqual(llm.validate_grounded_text({"answer": text}, held, ("answer",)), (False, reason))
 
 
 if __name__ == "__main__":

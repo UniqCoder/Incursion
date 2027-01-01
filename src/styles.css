@@ -236,8 +236,6 @@ select, input:not([type=checkbox]) { width: 100%; background: #fff; border: 1px 
 .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .preview-table th, .preview-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .preview-table th { color: var(--violet-deep); font-weight: 700; }
-.category-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.category-tags code { font-size: 11px; padding: 2px 6px; border-radius: 99px; background: rgba(133, 56, 23, 0.1); }
 .agent-steps { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; }
 .agent-steps li { display: grid; grid-template-columns: 9px 1fr; gap: 8px; align-items: start; font-size: 12px; }
 .agent-steps li i { width: 8px; height: 8px; border-radius: 99px; margin-top: 4px; background: #5b8a26; display: block; }
@@ -338,11 +336,7 @@ body {
 .mini-pipeline span { display: grid; gap: 2px; padding: 6px 7px; border-radius: 6px; background: #140f22; color: #f6f2ff; text-align: center; }
 .mini-pipeline small { font: 700 8.5px/1 var(--mono); letter-spacing: .06em; color: #b7a9d4; text-transform: uppercase; }
 .mini-pipeline b { font: 700 11px/1.1 var(--mono); color: var(--acid); }
-.demo-presets { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 0 0 11px; font-size: 12px; color: var(--muted); }
-.chip-demo { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 5px 9px; font-size: 11.5px; font-weight: 750; }
-.chip-demo:hover:not(:disabled) { border-color: var(--violet); color: var(--violet); }
-.chip-demo-pass { background: var(--muted-green); border-color: #90b052; color: #2b410d; }
-.chip-demo-pass:hover:not(:disabled) { background: #dff0bc; border-color: #5b8a26; color: #1f3108; }
+.repair-brief { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }
 
 /* Obsidian Agent Console (Studio right column) */
 .agent-console { background: #140f22; color: #f4eeff; border-color: #2f234c; border-top: 4px solid var(--acid); box-shadow: 5px 6px 0 rgba(48, 17, 109, .18); }

@@ -1,6 +1,6 @@
 # Deploy Saakshi
 
-Saakshi ships as one web service for a standalone synthetic-data demo. FastAPI serves the compiled frontend, reads and writes SQLite, and launches the fixed-operation CSV runner as a local child process. There are no external datasets, hosted models, or service credentials.
+Saakshi ships as one web service for a standalone synthetic-data demo. FastAPI serves the compiled frontend, reads and writes SQLite, and launches the fixed-operation CSV runner as a local child process. It needs no external datasets, hosted models, or service credentials.
 
 ## Start the container
 
@@ -14,6 +14,8 @@ docker compose ps
 Open [the landing page](http://127.0.0.1:8000/) and [the readiness endpoint](http://127.0.0.1:8000/api/health). The default port uses loopback. If needed, set `SAAKSHI_PORT` before starting Compose.
 
 The container runs as a non-root user with a read-only root filesystem. Compose mounts persistent state at `/var/lib/saakshi` and scratch space at `/tmp`. Persist the entire state volume so the database and runner signing key survive replacement. Back up the volume with the service stopped, or use a coordinated SQLite backup plus the runner key. Restoring only the database leaves previously issued execution receipts without their original trust key.
+
+To turn on the optional AI explanations, copy `.env.example` to `.env`, fill in one provider and run `docker compose up -d` again. The file is passed to the container at start and is never copied into the image. Inside a container `127.0.0.1` means the container itself, so a local Ollama must be reachable at another address, such as the host's Docker bridge address.
 
 ## Publish a judge demo
 

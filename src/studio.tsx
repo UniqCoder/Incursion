@@ -99,30 +99,12 @@ function RepairForm({ session, busy, submit }: {
     { label: 'Bounds', value: amountRule === 'nonnegative' ? '>=0' : amountRule === 'positive' ? '>0' : 'any' },
   ]
 
-  function applyFailingPreset() {
-    setPath(challenge.broken_path)
-    setHeaderMode('strict')
-    setTrimItems(false)
-    setPolicy('stop')
-    setAmountRule('positive')
-  }
-
-  function applyWorkingPreset() {
-    setPath(challenge.available_path)
-    setHeaderMode('case_insensitive')
-    setTrimItems(true)
-    setPolicy('skip')
-    setAmountRule('nonnegative')
-  }
-
   return <form onSubmit={onSubmit} className="repair">
     <div className="fault"><span>INPUT ERROR</span><code>{challenge.broken_path}</code> was not found. {challenge.combinations ? `${challenge.combinations} pipeline configs · ${remaining} tries.` : ''}</div>
-    <p>Active input: <code>{challenge.available_path}</code>. Clean CSV rows so headers tolerate case/spaces, item names are trimmed, valid zero-amount rows stay, and invalid or negative rows are isolated.</p>
-    <div className="demo-presets" aria-label="Demo presets">
-      <span>Demo shortcuts:</span>
-      <button type="button" className="chip-demo" disabled={busy || !remaining} onClick={applyFailingPreset}>Load broken config</button>
-      <button type="button" className="chip-demo chip-demo-pass" disabled={busy || !remaining} onClick={applyWorkingPreset}>Load working fix (6/6)</button>
-    </div>
+    <p>Active input: <code>{challenge.available_path}</code>. Set up the pipeline so it follows this brief. Every session gets a different one.</p>
+    <ul className="repair-brief" aria-label="Pipeline brief">
+      {(challenge.brief ?? []).map((line) => <li key={line}>{line}</li>)}
+    </ul>
     <div className="mini-pipeline" aria-label="Pipeline configuration summary">
       {pipelineNodes.map((node) => (
         <span key={node.label}><small>{node.label}</small><b>{node.value}</b></span>
@@ -162,11 +144,8 @@ function RepairForm({ session, busy, submit }: {
       </div>
     </div>}
     {session.verdict && <div role="status" className="fault">
-      <strong>{session.verdict.passed}/{session.verdict.total} cases passed.</strong>{' '}
-      {session.verdict.hint ?? (remaining ? 'Review your pipeline settings against the preview.' : 'Start a new session to try again.')}
-      {!!session.verdict.failed_categories?.length && <div className="category-tags">
-        {session.verdict.failed_categories.map((cat) => <code key={cat}>{cat}</code>)}
-      </div>}
+      <strong>Hidden tests failed.</strong>{' '}
+      {remaining ? session.verdict.hint : 'No attempts left. Start a new session to get a different brief.'}
     </div>}
     <div className="action-row"><button className="primary" disabled={busy || !remaining}>Run hidden tests <ArrowRight size={17} /></button>
       {!remaining && <button type="button" className="secondary" disabled={busy} onClick={() => { localStorage.removeItem(personaStorageKey(session.persona ?? 'genuine')); location.assign('/studio?persona=' + (session.persona ?? 'genuine')) }}>Reset demo session</button>}

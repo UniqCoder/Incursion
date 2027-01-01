@@ -26,7 +26,7 @@ flowchart TD
   F -->|Reviewer records disposition| I
   P --> T[Seed a repair in a sandbox copy]
   P -->|No supported test| R
-  T -->|Judge verifies all four cases| S[Sign evidence-bound judge receipt]
+  T -->|Judge verifies all six cases| S[Sign evidence-bound judge receipt]
   T -->|Failed case| K[Allow bounded retry]
   K --> T
   S --> V[Issue pseudonymous skill card]
@@ -37,7 +37,7 @@ flowchart TD
 1. **Observe.** The local capture adapter assigns event sequence, elapsed time and run references. The evidence chain commits to the trace. The broker dispatches a closed set of CSV jobs to a separate Python process. The process reads and writes actual temporary files, reopens each result, and signs a receipt for the observed outcomes. The witness signs both the trace head and manifest digest.
 2. **Decide.** The versioned policy emits a disposition, an action and reason codes. A completion claiming a missing run is a contradiction only when the runner's scoped coverage is complete. Partial coverage, duplicated references, missing records, unresolved gaps, copied-in artifacts without a contribution trail, and conflicting outcomes request review. A short documented pause or explicitly excluded break does not count as an unexplained gap. Timing is a review signal, never a fraud verdict.
 3. **Plan.** The claim catalog looks for ordered evidence. For CSV repair that means an error, a mapping change and a subsequent completion. The agent ranks executable claims by importance and an internal uncertainty heuristic. These scores prioritize a test and are not calibrated probabilities. The current catalog has one executable challenge family. If nothing matches, the workflow asks for review.
-4. **Act.** The agent creates a bounded CSV mapping repair. The runner takes typed changes only. A random variant seeds four server-only checks including CSV quoting, whitespace, malformed data and invalid row isolation. The candidate sees the total and has at most five attempts. The test demonstrates the repair under this sandbox's conditions.
+4. **Act.** The agent creates a bounded CSV mapping repair. The runner takes typed changes only. A random variant picks one of 54 business briefs and seeds six server-only checks covering CSV quoting, headers, whitespace, malformed rows and amount limits. Exactly one configuration satisfies each brief. The candidate has three attempts and learns only whether all cases passed, because a case count or a named fault would let a guesser skip the brief. The test demonstrates the repair under this sandbox's conditions.
 5. **Verify.** The local judge signs a receipt for the test suite, variant, skill, outcome and trace digest. The issuer checks the judge and runner bindings before issuance. The browser checks the issuer, witness, runner and applicable judge signatures, cross-checks the bindings and checks expiry and revocation. The card publishes no private trace, raw run outcomes, hidden inputs, identity fields, or claim confidence scores by default.
 6. **Defer.** A strong contradiction holds the claim and requires a reviewer disposition. Ambiguous evidence can proceed only if a supported repair can still test the skill. An insufficient-evidence assessment can be signed without a competence claim.
 
@@ -48,7 +48,7 @@ flowchart TD
 | Local runner | The brokered CSV process succeeded or failed in its receipt's scope | Authorship, user actions, off-runner work, or a host administrator's integrity |
 | Local evidence witness | The recorded trace and scoped runner manifest match the signed receipt | Real-world source authenticity, truth of the event, or independent timestamping |
 | Evidence policy | Consistency with the observed channel and whether to test, pause, or hold | Identity, intent, authorship, AI use, or a hiring decision |
-| Sandbox judge | A specific repair passed all four cases for one variant | General competence, original authorship, or whether anyone assisted |
+| Sandbox judge | A specific repair passed all six cases for one variant | General competence, original authorship, or whether anyone assisted |
 | Issuer and browser verifier | Expected keys, signed record integrity, matching receipts, expiry and online status | Truth beyond the documented scope and trusted deployment |
 | Demo reviewer | Record a disposition and permit a supported test | Production reviewer authentication or case management |
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 from .agent import assess
-from .workflow import PREVIEW_SAMPLE, normalize
+from .workflow import normalize
 
 EVENTS = (
     ("workflow.opened", "Sales import opened"),
@@ -31,23 +31,33 @@ IDENTITIES = {
 }
 RULES = yaml.safe_load(Path(__file__).with_name("rules.yml").read_text())["rules"]
 INPUT = "incoming/sales.csv"
-SUITE = "csv-repair.v3"
+SUITE = "csv-repair.v4"
 HEADER_MODES = ("strict", "case_insensitive", "remap_sku")
 AMOUNT_RULES = ("nonnegative", "positive", "allow_negative")
-CASES = (
-    ("item,amount\nPen,12\nBook,3", [("Pen", 12), ("Book", 3)]),
-    ("item,amount\n Cable , 25 \n", [("Cable", 25)]),
-    ("item,amount\nBroken,n/a\nStand,7", [("Stand", 7)]),
-    ("item,amount\nNegative,-1\nFree,0\n,9", [("Free", 0)]),
-    ("Item , Amount\nPad,14\nLamp,6", [("Pad", 14), ("Lamp", 6)]),
-    (" item , amount \n  Tape  , 19 \nBad,err\nZero,0\n,-5", [("Tape", 19), ("Zero", 0)]),
-)
-EXPECTED_REPAIR = {
-    "input_path": INPUT,
-    "header_mode": "case_insensitive",
-    "trim_items": True,
-    "row_policy": "skip",
-    "amount_rule": "nonnegative",
+ROW_POLICIES = ("skip", "keep", "stop")
+CASE_COUNT = 6
+MAX_ATTEMPTS = 3
+# Each session draws one rule per setting. The candidate sees these sentences, never the setting names.
+BRIEF = {
+    "header_mode": {
+        "strict": "Only the documented header item,amount is approved. A file whose header is written any other way must be rejected.",
+        "case_insensitive": "Every store sends item and amount columns, but capital letters and stray spaces in the header vary.",
+        "remap_sku": "The supplier names its columns sku and cost. Our output still needs item and amount.",
+    },
+    "trim_items": {
+        True: "Stray spaces around item names break the stock lookup, so output names must be clean.",
+        False: "Item names must match the source system character for character, including any spaces.",
+    },
+    "row_policy": {
+        "skip": "One bad row must not hold up the rest. Leave bad rows out of the output.",
+        "keep": "Finance follows up on bad rows by hand, so they must still appear in the output.",
+        "stop": "A partial import is worse than none. One bad row must block the whole file.",
+    },
+    "amount_rule": {
+        "nonnegative": "Free samples are genuine and cost 0. A negative amount is a bad row.",
+        "positive": "An amount of 0 means the price is missing. Zero and negative amounts are bad rows.",
+        "allow_negative": "Refunds are genuine and appear as negative amounts. Free samples at 0 are genuine too.",
+    },
 }
 
 
@@ -180,7 +190,25 @@ def decide(evidence):
     }
 
 
+def contract(variant):
+    """Derive the business rules for one challenge. The variant stays server-side until issuance."""
+    rng = random.Random(f"contract:{variant}")
+    return {
+        "header_mode": rng.choice(HEADER_MODES),
+        "trim_items": rng.choice((True, False)),
+        "row_policy": rng.choice(ROW_POLICIES),
+        "amount_rule": rng.choice(AMOUNT_RULES),
+    }
+
+
+def preview_sample(rules):
+    header = {"strict": "item,amount", "case_insensitive": "Item , Amount", "remap_sku": "sku,cost"}
+    return header[rules["header_mode"]] + "\n  Marker , 10 \nBad,oops\nFree,0\nNeg,-4\n,8\n"
+
+
 def challenge(session_id):
+    variant = secrets.token_hex(8)
+    rules = contract(variant)
     stale_paths = ("archive/sales.csv", "imports/sales.csv")
     broken = stale_paths[int(digest(session_id), 16) % len(stale_paths)]
     other_stale = stale_paths[1 - stale_paths.index(broken)]
@@ -190,12 +218,13 @@ def challenge(session_id):
         "options": [broken, INPUT, "out/clean.csv", other_stale],
         "header_modes": list(HEADER_MODES),
         "amount_rules": list(AMOUNT_RULES),
-        "total": len(CASES),
-        "max_attempts": 5,
-        "combinations": 4 * len(HEADER_MODES) * 2 * 3 * len(AMOUNT_RULES),
-        "variant": secrets.token_hex(8),
+        "total": CASE_COUNT,
+        "max_attempts": MAX_ATTEMPTS,
+        "combinations": 4 * len(HEADER_MODES) * 2 * len(ROW_POLICIES) * len(AMOUNT_RULES),
+        "brief": [BRIEF[setting][value] for setting, value in rules.items()],
+        "variant": variant,
         "suite": SUITE,
-        "preview_sample": PREVIEW_SAMPLE,
+        "preview_sample": preview_sample(rules),
     }
 
 
@@ -220,11 +249,11 @@ def run_workflow(
     )
 
 
-def preview_repair(input_path, header_mode, trim_items, row_policy, amount_rule):
+def preview_repair(sample, input_path, header_mode, trim_items, row_policy, amount_rule):
     """Run the candidate's typed pipeline settings on the visible synthetic preview sample."""
     try:
         rows = run_workflow(
-            {INPUT: PREVIEW_SAMPLE},
+            {INPUT: sample},
             input_path,
             row_policy,
             header_mode=header_mode,
@@ -236,31 +265,60 @@ def preview_repair(input_path, header_mode, trim_items, row_policy, amount_rule)
         return {"ok": False, "rows": [], "error": str(error)}
 
 
-def seeded_cases(variant):
+def seeded_cases(variant, rules=None):
+    """Build hidden files and expected outcomes. An expected outcome of None means the file must be rejected."""
+    rules = rules or contract(variant)
     rng = random.Random(variant)
     tag = str(rng.randint(1000, 9999))
-    a, b, c, d, e, f, g = (rng.randint(1, 900) for _ in range(7))
-    return (
-        (f"item,amount\nPen {tag},{a}\nBook,{b}", [(f"Pen {tag}", a), ("Book", b)]),
-        (f'item,amount\n" Cable, {tag} ", {c} \n', [(f"Cable, {tag}", c)]),
-        (f"item,amount\nBroken,n/a\nStand,{d}", [("Stand", d)]),
-        ("item,amount\nNegative,-1\nFree,0\n,9", [("Free", 0)]),
-        (f"Item , Amount\nPad {tag},{e}\nLamp,{f}", [(f"Pad {tag}", e), ("Lamp", f)]),
-        (f" item , amount \n  Tape  , {g} \nBad,err\nZero,0\n,-5", [(f"Tape", g), ("Zero", 0)]),
+    a, b, c, d, e, f, g, h = (str(rng.randint(1, 900)) for _ in range(8))
+    strict, remap = rules["header_mode"] == "strict", rules["header_mode"] == "remap_sku"
+    plain = "sku,cost" if remap else "item,amount"
+    styled = " SKU , Cost " if remap else "Item , Amount"
+    varied = plain if strict else styled
+    valid_kinds = {"ok"}
+    if rules["amount_rule"] != "positive":
+        valid_kinds.add("zero")
+    if rules["amount_rule"] == "allow_negative":
+        valid_kinds.add("negative")
+
+    mixed = [(f" Tape {tag} ", f" {g} ", "ok")]
+    # A bad row would hide whether a strict or all-or-nothing contract handled the header correctly.
+    if not strict and rules["row_policy"] != "stop":
+        mixed += [("Bad", "err", "bad"), ("Zero", "0", "zero"), ("", "5", "bad"), ("Back", f"-{h}", "negative")]
+    files = (
+        (plain, [(f" Pen {tag}", a, "ok"), ("Book", b, "ok")]),
+        (varied, [(f" Cable, {tag} ", f" {c} ", "ok")]),
+        (plain, [("Broken", "n/a", "bad"), ("Stand ", d, "ok")]),
+        (varied, [("Free", "0", "zero"), (f"Pad {tag}", e, "ok")]),
+        (plain, [("Refund", f"-{h}", "negative"), ("Lamp", f, "ok")]),
+        (styled, mixed),
+    )
+
+    def expected(header, rows):
+        if strict and header != plain:
+            return None
+        output = []
+        for item, amount, kind in rows:
+            name = item.strip() if rules["trim_items"] else item
+            if kind in valid_kinds:
+                output.append((name, int(amount)))
+            elif rules["row_policy"] == "stop":
+                return None
+            elif rules["row_policy"] == "keep":
+                output.append((name, amount))
+        return output
+
+    return tuple(
+        ("\n".join([header, *(f'"{item}",{amount}' for item, amount, _ in rows)]), expected(header, rows))
+        for header, rows in files
     )
 
 
-def judge(
-    input_path,
-    row_policy,
-    variant=None,
-    *,
-    header_mode="strict",
-    trim_items=True,
-    amount_rule="nonnegative",
-):
+def judge(input_path, row_policy, variant, *, header_mode="strict", trim_items=True, amount_rule="nonnegative"):
+    if input_path != INPUT:
+        return 0
     passed = 0
-    for source, expected in seeded_cases(variant) if variant else CASES:
+    for source, expected in seeded_cases(variant):
         try:
             actual = run_workflow(
                 {INPUT: source},
@@ -270,56 +328,21 @@ def judge(
                 trim_items=trim_items,
                 amount_rule=amount_rule,
             )
-            if actual == expected:
-                passed += 1
         except ValueError:
-            continue
+            actual = None
+        passed += actual == expected
     return passed
 
 
-def diagnose_repair(
-    input_path,
-    row_policy,
-    variant=None,
-    *,
-    header_mode="strict",
-    trim_items=True,
-    amount_rule="nonnegative",
-):
-    """Score the repair against hidden cases and return abstract, non-leaking failure categories."""
-    passed = judge(
-        input_path,
-        row_policy,
-        variant,
-        header_mode=header_mode,
-        trim_items=trim_items,
-        amount_rule=amount_rule,
-    )
-    total = len(CASES)
-    categories = []
-    if input_path != INPUT:
-        categories.append("missing-input")
-    if header_mode != "case_insensitive":
-        categories.append("header-mismatch")
-    if not trim_items:
-        categories.append("whitespace-untrimmed")
-    if row_policy != "skip":
-        categories.append("invalid-row-handling")
-    if amount_rule != "nonnegative":
-        categories.append("amount-boundary")
-
-    hint_map = {
-        "missing-input": "The pipeline could not locate the active CSV source path. Check which input file exists in the workspace.",
-        "header-mismatch": "Some incoming CSV headers differ in capitalization or surrounding spaces.",
-        "whitespace-untrimmed": "Item names or amounts still carry stray leading or trailing spaces in output rows.",
-        "invalid-row-handling": "Malformed or blank rows should be isolated rather than halting the run or leaking through.",
-        "amount-boundary": "Check how zero-cost valid rows and negative values should be treated under the contract.",
-    }
-    hint = hint_map[categories[0]] if categories else "All hidden test cases passed under the pipeline contract."
+def grade_repair(input_path, row_policy, variant, **settings):
+    """Return pass or fail only. A case count or a named setting would let a guesser skip reading the brief."""
+    accepted = judge(input_path, row_policy, variant, **settings) == CASE_COUNT
     return {
-        "passed": passed,
-        "total": total,
-        "accepted": passed == total,
-        "failed_categories": categories,
-        "hint": hint,
+        "passed": CASE_COUNT if accepted else None,
+        "total": CASE_COUNT,
+        "accepted": accepted,
+        "hint": (
+            "All hidden cases passed." if accepted
+            else "At least one hidden case failed. Compare each line of the brief with the preview before the next try."
+        ),
     }

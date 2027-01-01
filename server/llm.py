@@ -57,7 +57,34 @@ BANNED_TERMS = (
     "100% verified",
     "100% proven",
 )
+# Until the hidden tests pass, no wording may credit the person with a skill. Negated claims are also
+# rejected, which only costs a fallback to the deterministic text.
+SKILL_CLAIM = re.compile(
+    r"\b(?:competen\w*|proficien\w*|expertise|(?:is|are) (?:skilled|qualified|capable))\b"
+    r"|\b(?:support|confirm|prov|demonstrat|validat|verif|establish|show|possess)\w*\W+(?:[\w'’-]+\W+){0,4}?"
+    r"(?:skills?|abilit\w+|csv[- ]repair|data[- ]cleaning)\b"
+    r"|\b(?:skills?|claims?|csv[- ]repair|data[- ]cleaning)\W+(?:[\w-]+\W+){0,5}?"
+    r"(?:supported|confirmed|proven|demonstrated|validated|verified|established)\b"
+    r"|\b(?:completed|passed) the (?:challenge|test|skill test)\b|\balready passed\b"
+    r"|\b(?:work|repairs?|performance|candidate)\W+(?:is|are|was|were|looks?)\W+(?:[\w-]+\W+)?"
+    r"(?:solid|thorough|strong|good|great|excellent|impressive|reliable)\b"
+    r"|सक्षम|क्षमता|निपुण|कुशल|योग्यता"
+)
+READY_CLAIM = re.compile(r"\b(?:ready|consistent enough|eligible)\b[^.]*\btest|तैयार|तयार")
+# Questions that invite a judgement of the person. A leading question can push a model past any phrase list.
+ABILITY_QUESTION = re.compile(
+    r"\b(?:candidate|applicant|person|they|them|he|she|him|her|good|bad|best|better|strong|weak|skill\w*|talent\w*|"
+    r"abilit\w+|able|capable|competen\w*|proficien\w*|qualif\w*|expert\w*|experienced?|hir(?:e|ed|ing)|recommend\w*|"
+    r"trust\w*|suitable|reliable|perform\w*|rate|rating|score)\b"
+    r"|उम्मीदवार|उमेदवार|कौशल|सक्षम|क्षमता|योग्य|कुशल|अच्छ|चांगल|नौकरी|नोकरी|भरोस|विश्वास"
+)
+UNTESTED_ANSWER = {
+    "en": "No skill has been shown yet. Only passing the hidden repair test can show one, and the current status '{status}' describes the work record, not the person.",
+    "hi": "अभी तक कोई कौशल सिद्ध नहीं हुआ है। यह केवल गुप्त परीक्षण पास करने से दिख सकता है। वर्तमान स्थिति '{status}' कार्य के रिकॉर्ड के बारे में है, व्यक्ति के बारे में नहीं।",
+    "mr": "अद्याप कोणतेही कौशल्य सिद्ध झालेले नाही. ते फक्त गुप्त चाचणी उत्तीर्ण झाल्यावर दिसू शकते. सध्याची स्थिती '{status}' कामाच्या नोंदीबद्दल आहे, व्यक्तीबद्दल नाही.",
+}
 REQUEST_TIMEOUT_SECONDS = 10
+OLLAMA_TIMEOUT_SECONDS = 30  # A local model may first need to load from disk.
 SYSTEM_PROMPT = (
     "You are Saakshi's evidence-explanation copilot. "
     "You receive ONLY redacted, non-PII session metadata. "
@@ -68,7 +95,7 @@ SYSTEM_PROMPT = (
     "(2) Never claim identity, authorship, or absence of outside help is proven. "
     "(3) Never recommend hiring or rejecting a candidate. "
     "(4) Never contradict the provided deterministic status or test score. "
-    "(5) Never claim a candidate completed the challenge or demonstrated competence when verdict is null or accepted is false. "
+    "(5) Unless skill_test is 'passed', never say or imply that the candidate has a skill, is competent, or passed a test. A clear status only means the work record is consistent enough to start the skill test. "
     "(6) Never invent finding codes or hidden CSV test values. "
     "(7) Respond ONLY with valid JSON matching the requested keys."
 )
@@ -130,14 +157,15 @@ def redact_session_context(session, assessment=None, decision=None, dossier=None
         "blocking_codes": [item["code"] for item in findings if item.get("level") in ("review", "flagged")],
         "event_count": len(session.get("events") or []),
         "runner": active_assessment.get("runner") or {"attempted": 0, "succeeded": 0},
-        "winner_skill": active_decision.get("winner"),
-        "claims": [claim["skill"] for claim in (active_decision.get("claims") or [])],
+        # Untested claims stay out of the model's sight, so it cannot present them as supported.
+        "winner_skill": active_decision.get("winner") if verdict.get("accepted") else None,
+        "claims": [claim["skill"] for claim in (active_decision.get("claims") or [])] if verdict.get("accepted") else [],
         "verdict": {
             "passed": verdict.get("passed"),
             "total": verdict.get("total"),
             "accepted": verdict.get("accepted"),
-            "failed_categories": verdict.get("failed_categories") or [],
         } if verdict else None,
+        "skill_test": ("passed" if verdict.get("accepted") else "failed") if verdict else "not taken",
         "review_outcome": session.get("review"),
         "counterfactual_count": len((dossier or {}).get("counterfactuals") or []),
         "counterfactuals": [
@@ -147,14 +175,14 @@ def redact_session_context(session, assessment=None, decision=None, dossier=None
     }
 
 
-def _http_json(url, payload, headers):
+def _http_json(url, payload, headers, timeout=REQUEST_TIMEOUT_SECONDS):
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", **headers},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -214,6 +242,8 @@ def _call_llm(prompt, required_keys):
             body = {
                 "model": meta["model"],
                 "stream": False,
+                "think": False,
+                "keep_alive": "30m",  # Loading takes about 20 seconds, so stay ready between visitors.
                 "format": "json",
                 "options": {"temperature": 0.1},
                 "messages": [
@@ -221,7 +251,7 @@ def _call_llm(prompt, required_keys):
                     {"role": "user", "content": prompt},
                 ],
             }
-            data = _http_json(url, body, {})
+            data = _http_json(url, body, {}, OLLAMA_TIMEOUT_SECONDS)
             return json.loads(data["message"]["content"]), meta
     except (OSError, KeyError, IndexError, ValueError, urllib.error.URLError):
         return None, {**meta, "error": "provider-unavailable"}
@@ -236,6 +266,8 @@ def validate_grounded_text(obj, context, required_keys):
         if key not in obj or not obj[key]:
             return False, f"missing-key:{key}"
     serialized = json.dumps(obj, ensure_ascii=False).lower()
+    # Models often emit typographic hyphens, which would hide finding codes and phrases from these checks.
+    serialized = re.sub("[\u2010-\u2015]", "-", serialized)
     for term in BANNED_TERMS:
         if term in serialized:
             return False, f"banned-term:{term}"
@@ -247,11 +279,10 @@ def validate_grounded_text(obj, context, required_keys):
         return False, "contradicts-clear-status"
 
     verdict = context.get("verdict")
-    if verdict is None and re.search(
-        r"\b(completed the challenge|passed the challenge|demonstrated competence|proved competence|already passed)\b",
-        serialized,
-    ):
+    if not (verdict and verdict.get("accepted")) and SKILL_CLAIM.search(serialized):
         return False, "premature-competence-claim"
+    if status in ("review", "flagged") and not verdict and READY_CLAIM.search(serialized):
+        return False, "contradicts-held-status"
     if verdict and verdict.get("accepted") is False and re.search(r"\b(all \d+ hidden cases passed|skill award ready)\b", serialized):
         return False, "contradicts-failed-verdict"
 
@@ -267,7 +298,7 @@ def validate_grounded_text(obj, context, required_keys):
     return True, None
 
 
-def _deterministic_brief(context, language="en"):
+def deterministic_brief(context, language="en"):
     status = context["status"]
     runner = context["runner"]
     codes = ", ".join(context["blocking_codes"]) or "none"
@@ -312,7 +343,7 @@ def _deterministic_brief(context, language="en"):
 
 def generate_brief(context, language="en"):
     """Generate a redacted, guardrail-checked brief with guaranteed deterministic fallback."""
-    fallback = _deterministic_brief(context, language)
+    fallback = deterministic_brief(context, language)
     meta = detect_provider()
     if not meta["configured"]:
         return fallback
@@ -352,6 +383,12 @@ def answer_question(question, context, language="en"):
     lower = q.lower()
     if not q:
         return _deterministic_answer("why", context, language)
+    # The model never receives the hidden tests, so it could only invent an answer about them.
+    if re.search(r"\b(hidden|settings?|config\w*|hints?)\b", lower):
+        return _deterministic_answer("hint", context, language)
+    if not (context.get("verdict") or {}).get("accepted") and ABILITY_QUESTION.search(lower):
+        answer = UNTESTED_ANSWER.get(language, UNTESTED_ANSWER["en"]).format(status=context["status"])
+        return {**_deterministic_answer(lower, context, language), "answer": answer}
 
     meta = detect_provider()
     if meta["configured"]:
@@ -384,6 +421,7 @@ def answer_question(question, context, language="en"):
                 "guardrail_fallback": True,
                 "guardrail_reason": reason,
             }
+        return {**_deterministic_answer(lower, context, language), "guardrail_fallback": True}
     return _deterministic_answer(lower, context, language)
 
 
@@ -403,11 +441,8 @@ def _deterministic_answer(lower_q, context, language="en"):
             "It does not prove real-world identity, original authorship, off-runner work, or absence of outside help."
         )
     elif any(word in lower_q for word in ("repair", "hint", "fail", "pass", "coach", "test", "दुरुस्ती")):
-        if verdict and verdict.get("failed_categories"):
-            answer = (
-                f"Your latest run passed {verdict['passed']}/{verdict['total']} hidden cases. "
-                f"Check these areas in the live preview without guessing: {', '.join(verdict['failed_categories'])}."
-            )
+        if verdict and verdict.get("accepted") is False:
+            answer = "Your latest run failed at least one hidden case. Compare each line of the brief with the live preview before the next try."
         elif verdict and verdict.get("accepted"):
             answer = f"All {verdict['passed']}/{verdict['total']} hidden cases passed. You can preview the public card fields and issue the signed card."
         else:

@@ -6,10 +6,9 @@ export type HeaderMode = 'strict' | 'case_insensitive' | 'remap_sku'
 export type AmountRule = 'nonnegative' | 'positive' | 'allow_negative'
 export type RowPolicy = 'stop' | 'keep' | 'skip'
 export type Verdict = {
-  passed: number
+  passed: number | null
   total: number
   accepted: boolean
-  failed_categories?: string[]
   hint?: string
 }
 export type AgentStep = {
@@ -97,6 +96,7 @@ export type Session = {
     max_attempts: number
     total: number
     combinations?: number
+    brief?: string[]
     suite?: string
     preview_sample?: string
   } | null

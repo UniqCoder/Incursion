@@ -16,7 +16,7 @@ The inputs, work traces and identities are synthetic. No external application, e
 | Padded profile | The same work plus one explicit synthetic long-idle event | Uncertain and routed to a human reviewer |
 | Scripted fake | Eight claimed scoped completions and no CSV jobs dispatched to that local execution window | Runner contradiction flagged and routed to a human reviewer |
 
-The repair runner seeds four backend-only synthetic CSV cases. They cover ordinary rows, quoted data, whitespace normalization, malformed amounts, and blank or negative entries. Fixture intent is known by construction. A runner contradiction describes an evidence mismatch under the simulated coverage, not a finding about the candidate's intent. Copied-work attribution and broader detection need validated provenance and a larger labeled corpus. Example candidate, college, and employer labels are invented.
+Each session draws a business brief from 54 combinations, and the repair runner seeds six backend-only synthetic CSV cases that only the matching settings pass. They cover ordinary rows, quoted data, whitespace normalization, malformed amounts, and blank or negative entries. Fixture intent is known by construction. A runner contradiction describes an evidence mismatch under the simulated coverage, not a finding about the candidate's intent. Copied-work attribution and broader detection need validated provenance and a larger labeled corpus. Example candidate, college, and employer labels are invented.
 
 ## Trust and disclosure
 
@@ -43,7 +43,7 @@ The three demo fixtures are a smoke test. The local runner matched 14/16 referen
 | Time | Show |
 | --- | --- |
 | 0:00–0:25 | Explain why verifying the signature and testing competence are separate. Point to the synthetic data label. |
-| 0:25–1:35 | Genuine persona, consent, agent trace, one wrong repair, then four passing cases and a signed card. Open the genuine card and verify an edited copy beside it. |
+| 0:25–1:35 | Genuine persona, consent, agent trace, one wrong repair, then read the brief aloud and pass all six cases and a signed card. Open the genuine card and verify an edited copy beside it. |
 | 1:35–2:20 | Padded persona and the reviewer decision to exclude idle activity. Show the tested card with its review note. |
 | 2:20–2:55 | Scripted persona, runner contradiction, human disposition, and signed assessment with no skill award. |
 | 2:55–3:35 | On the genuine card, show hidden identity, choose disclosure fields, open the employer invitation, and redeem once. |

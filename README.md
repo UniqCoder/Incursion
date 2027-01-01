@@ -30,10 +30,10 @@ Open [the Saakshi landing page](http://127.0.0.1:8000/) in Chrome or Edge, then 
 
 ## Try the three personas
 
-1. **Genuine worker.** Consent and replay. Run the faulty mapping once, then choose `incoming/sales.csv` and **Skip the row**. All four hidden cases should pass. Issue the card. Open verification, then try **Verify an edited copy**.
-2. **Padded profile.** Start a new session. Replay the padded profile and review the idle interval. Choose **Exclude idle time and test skill**, pass the same repair, and issue a card with the review outcome.
+1. **Genuine worker.** Consent and replay. Run the faulty mapping once, then choose `incoming/sales.csv` and set the other options to match the brief on screen. The brief changes every session and you have three attempts. All six hidden cases should pass. Issue the card. Open verification, then try **Verify an edited copy**.
+2. **Padded profile.** Start a new session. Replay the padded profile and review the idle interval. Choose **Exclude idle time and test skill**, pass the repair, and issue a card with the review outcome.
 3. **Scripted fake.** Start a new session and replay the scripted fixture. Inspect the contradiction between the trace and the simulated runner, record insufficient evidence, and issue a signed assessment with no skill award.
 
 For the disclosure demo, open **Reveal identity to one employer** on an issued card. Select the fields, create an invitation, and open it in an employer tab. Enter the separately displayed access code. The ordinary public verification page carries neither field.
 
-The demo stores sessions and local signing keys in `.saakshi/`. Set `SAAKSHI_DATA` to a different directory for an isolated run. The runner is spawned automatically with the same Python interpreter and requires no external service. Run `python -m server.evaluation` to execute the fresh local-runner fixture set. Local links and QR codes point to the current server. A localhost URL is reachable only from the same computer.
+The demo stores sessions and local signing keys in `.saakshi/`. Set `SAAKSHI_DATA` to a different directory for an isolated run. The runner is spawned automatically with the same Python interpreter and requires no external service. Run `python -m unittest discover -s tests` for the tests and `python -m server.evaluation` to execute the fresh local-runner fixture set. Local links and QR codes point to the current server. A localhost URL is reachable only from the same computer.
