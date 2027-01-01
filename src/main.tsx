@@ -1,8 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense } from 'react'
-import '@fontsource-variable/dm-sans'
-import '@fontsource/fahkwang/latin-600.css'
-import '@fontsource/fahkwang/latin-700.css'
+import '@fontsource-variable/figtree'
 import './styles.css'
 
 const Studio = lazy(() => import('./studio').then((module) => ({ default: module.Studio })))

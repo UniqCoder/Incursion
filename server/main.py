@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS reveals (
 
 @contextmanager
 def db(write=False):
-    connection = sqlite3.connect(DATA / "studio.sqlite3", isolation_level=None, timeout=3)
+    connection = sqlite3.connect(DATA / "studio.sqlite3", isolation_level=None, timeout=15)
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -192,7 +192,7 @@ class Invite(Body):
 
 
 class Redeem(Body):
-    code: str = Field(pattern=r"^[A-Za-z0-9_-]{22}$")
+    code: str = Field(min_length=1, max_length=64)
 
 
 def load_session(connection, session_id):

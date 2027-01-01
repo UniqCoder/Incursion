@@ -4,7 +4,7 @@ Design and implement a judge-ready, responsive web app for Saakshi. Saakshi chec
 
 ## Creative direction
 
-Build an editorial instrument for presenting evidence. Set expressive **Fahkwang** headlines against a warm paper base. Pair them with DM Sans for forms and a restrained mono face for receipts and event identifiers. Use saturated violet for actions, sharp citrus for the distinctive proof accent, and deep purple ink for copy. Reserve orange for issues. Keep surfaces flat and decisive, with a few large framed compositions and crisp borders.
+Build an editorial instrument for presenting evidence. Set headlines, forms and labels in **Figtree**, a rounded and easily read sans serif, against a warm paper base. Keep a mono face only for receipts and event identifiers. Use saturated violet for actions, sharp citrus for the distinctive proof accent, and deep purple ink for copy. Reserve orange for issues. Keep surfaces flat and decisive, with a few large framed compositions and crisp borders.
 
 Use a single Three.js artifact on the landing page. Two violet rings trace the path from activity to tested claim around a faceted form. Layer a designed sample skill card over the lower part of the canvas. Label it as an example and keep visible information readable when WebGL is unavailable or reduced motion is on. Keep the workflow screens lightweight and focused on the next action.
 

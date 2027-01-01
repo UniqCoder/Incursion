@@ -9,6 +9,8 @@ and a guaranteed deterministic offline fallback.
 import json
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -37,8 +39,8 @@ def load_dotenv():
             os.environ[key] = value
 
 
-GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
-GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 BANNED_TERMS = (
     "fraud",
@@ -57,8 +59,7 @@ BANNED_TERMS = (
     "100% verified",
     "100% proven",
 )
-# Until the hidden tests pass, no wording may credit the person with a skill. Negated claims are also
-# rejected, which only costs a fallback to the deterministic text.
+# Until the hidden tests pass, no wording may credit the person with a skill.
 SKILL_CLAIM = re.compile(
     r"\b(?:competen\w*|proficien\w*|expertise|(?:is|are) (?:skilled|qualified|capable))\b"
     r"|\b(?:support|confirm|prov|demonstrat|validat|verif|establish|show|possess)\w*\W+(?:[\w'’-]+\W+){0,4}?"
@@ -70,7 +71,36 @@ SKILL_CLAIM = re.compile(
     r"(?:solid|thorough|strong|good|great|excellent|impressive|reliable)\b"
     r"|सक्षम|क्षमता|निपुण|कुशल|योग्यता"
 )
+NEGATION = re.compile(
+    r"\b(?:not|no|never|cannot|nor|neither|without)\b|n['’]t\b"
+    r"|\b(?:required|needed) (?:to|before) (?:determin|assess|evaluat)\w*"
+)
+# Hindi and Marathi place the negation after the claim.
+NEGATION_AFTER = re.compile(r"नहीं|नाही|नही")
+
+
+def _credits_skill(text):
+    """Find a skill claim, allowing denials such as "this does not prove competence" within one clause."""
+    for clause in re.split(r'[.,;:!?"।]|\b(?:but|and|while|so|because)\b|लेकिन|परंतु|पण |और |आणि ', text):
+        claim = SKILL_CLAIM.search(clause)
+        if claim and not NEGATION.search(clause[:claim.end()]) and not NEGATION_AFTER.search(clause[claim.end():]):
+            return True
+    return False
+
+
 READY_CLAIM = re.compile(r"\b(?:ready|consistent enough|eligible)\b[^.]*\btest|तैयार|तयार")
+CONDITION = re.compile(r"\b(?:before|once|until|after|if|when|not|cannot)\b")
+
+
+def _says_ready(text):
+    """Find a claim that a held session may be tested now, allowing "must be resolved before it is ready"."""
+    for sentence in re.split(r'[.;!?"।]', text):
+        claim = READY_CLAIM.search(sentence)
+        if claim and not CONDITION.search(sentence[:claim.start()]):
+            return True
+    return False
+
+
 # Questions that invite a judgement of the person. A leading question can push a model past any phrase list.
 ABILITY_QUESTION = re.compile(
     r"\b(?:candidate|applicant|person|they|them|he|she|him|her|good|bad|best|better|strong|weak|skill\w*|talent\w*|"
@@ -97,7 +127,8 @@ SYSTEM_PROMPT = (
     "(4) Never contradict the provided deterministic status or test score. "
     "(5) Unless skill_test is 'passed', never say or imply that the candidate has a skill, is competent, or passed a test. A clear status only means the work record is consistent enough to start the skill test. "
     "(6) Never invent finding codes or hidden CSV test values. "
-    "(7) Respond ONLY with valid JSON matching the requested keys."
+    "(7) If never_proven is provided, name its items. "
+    "(8) Respond ONLY with valid JSON matching the requested keys."
 )
 
 
@@ -141,6 +172,26 @@ def detect_provider():
     return {"provider": "deterministic", "model": "policy-engine-v2", "configured": False}
 
 
+def _skill_test_state(session, verdict):
+    if not verdict:
+        return "not taken"
+    if verdict.get("accepted"):
+        return "passed"
+    remaining = (session.get("challenge") or {}).get("max_attempts", 0) - session.get("attempts", 0)
+    return f"still open, not passed yet, {remaining} tries left" if remaining > 0 else "closed, not passed, no tries left"
+
+
+LIMITS_QUESTION = re.compile(r"limit|prove|proof|identity|author|मर्यादा|सीमा|ओळख|पहचान")
+
+
+def _model_view(context, question="limits"):
+    """Leave out what would mislead: a failed try is not a final result, and limits only matter when asked."""
+    hidden = set() if (context.get("verdict") or {}).get("accepted") else {"verdict"}
+    if not LIMITS_QUESTION.search(question):
+        hidden.add("never_proven")
+    return {key: value for key, value in context.items() if key not in hidden}
+
+
 def redact_session_context(session, assessment=None, decision=None, dossier=None):
     """Strict allowlist stripping session IDs, PII, timestamps, files, and raw details."""
     active_assessment = assessment or session.get("assessment") or {}
@@ -165,7 +216,8 @@ def redact_session_context(session, assessment=None, decision=None, dossier=None
             "total": verdict.get("total"),
             "accepted": verdict.get("accepted"),
         } if verdict else None,
-        "skill_test": ("passed" if verdict.get("accepted") else "failed") if verdict else "not taken",
+        "skill_test": _skill_test_state(session, verdict),
+        "never_proven": ["real-world identity", "original authorship", "work outside this runner", "absence of outside help"],
         "review_outcome": session.get("review"),
         "counterfactual_count": len((dossier or {}).get("counterfactuals") or []),
         "counterfactuals": [
@@ -173,6 +225,26 @@ def redact_session_context(session, assessment=None, decision=None, dossier=None
             for item in ((dossier or {}).get("counterfactuals") or [])
         ],
     }
+
+
+_budget = {"started": None, "used": 0}
+_budget_lock = threading.Lock()
+
+
+def _within_budget():
+    """Cap model calls across all visitors, so a public link cannot drain the provider quota."""
+    try:
+        limit = int(os.environ.get("SAAKSHI_AI_HOURLY_LIMIT") or 200)
+    except ValueError:
+        limit = 200
+    with _budget_lock:
+        current = time.monotonic()
+        if _budget["started"] is None or current - _budget["started"] >= 3600:
+            _budget.update(started=current, used=0)
+        if _budget["used"] >= limit:
+            return False
+        _budget["used"] += 1
+        return True
 
 
 def _http_json(url, payload, headers, timeout=REQUEST_TIMEOUT_SECONDS):
@@ -191,6 +263,8 @@ def _call_llm(prompt, required_keys):
     provider = meta["provider"]
     if not meta["configured"]:
         return None, meta
+    if not _within_budget():
+        return None, {**meta, "error": "hourly-limit"}
     try:
         if provider == "gemini":
             key = os.environ["GEMINI_API_KEY"].strip()
@@ -279,9 +353,9 @@ def validate_grounded_text(obj, context, required_keys):
         return False, "contradicts-clear-status"
 
     verdict = context.get("verdict")
-    if not (verdict and verdict.get("accepted")) and SKILL_CLAIM.search(serialized):
+    if not (verdict and verdict.get("accepted")) and _credits_skill(serialized):
         return False, "premature-competence-claim"
-    if status in ("review", "flagged") and not verdict and READY_CLAIM.search(serialized):
+    if status in ("review", "flagged") and not verdict and _says_ready(serialized):
         return False, "contradicts-held-status"
     if verdict and verdict.get("accepted") is False and re.search(r"\b(all \d+ hidden cases passed|skill award ready)\b", serialized):
         return False, "contradicts-failed-verdict"
@@ -350,9 +424,9 @@ def generate_brief(context, language="en"):
     lang_label = {"en": "English", "mr": "Marathi", "hi": "Hindi"}.get(language, "English")
     prompt = (
         f"Write a concise reviewer brief in {lang_label} for this redacted Saakshi session JSON:\n"
-        f"{json.dumps(context)}\n"
+        f"{json.dumps(_model_view(context))}\n"
         'Return JSON with exact keys: {"summary": string (max 2 sentences), '
-        '"reviewer_question": string (1 question), "limit_note": string (1 sentence)}.'
+        '"reviewer_question": string (1 question about the recorded evidence, never about skills or competence), "limit_note": string (1 sentence)}.'
     )
     output, call_meta = _call_llm(prompt, ("summary", "reviewer_question", "limit_note"))
     if not output:
@@ -396,7 +470,7 @@ def answer_question(question, context, language="en"):
         prompt = (
             f"Answer the user question in {lang_label} using ONLY this redacted Saakshi session JSON. "
             "Do not reveal hidden test answers or exact repair selections.\n"
-            f"Context: {json.dumps(context)}\n"
+            f"Context: {json.dumps(_model_view(context, lower))}\n"
             f"Question: {q}\n"
             'Return JSON with exact keys: {"answer": string (max 3 concise sentences), "cited_codes": string[]}.'
         )
@@ -425,6 +499,30 @@ def answer_question(question, context, language="en"):
     return _deterministic_answer(lower, context, language)
 
 
+# Built-in answers for the same topics as the English text below.
+LOCAL_ANSWERS = {
+    "hi": {
+        "limits": "साक्षी हस्ताक्षरित रिकॉर्ड की अखंडता और परीक्षण का परिणाम दिखाता है। यह असली पहचान, मूल लेखकत्व, रनर के बाहर का काम या बाहरी मदद न लेने की बात साबित नहीं करता।",
+        "failed": "पिछले प्रयास में कम से कम एक गुप्त परीक्षण असफल रहा। अगले प्रयास से पहले ब्रीफ की हर पंक्ति की तुलना लाइव प्रीव्यू से करें।",
+        "passed": "सभी {passed}/{total} गुप्त परीक्षण सफल रहे। अब आप हस्ताक्षरित कार्ड जारी कर सकते हैं।",
+        "untested": "गुप्त परीक्षण चलाने से पहले लाइव प्रीव्यू में देखें कि हेडर, खाली जगह, अमान्य पंक्तियाँ और राशि के नियम कैसे काम करते हैं।",
+        "why": "नियमों ने स्थिति '{status}' तय की। स्थानीय रनर: {succeeded}/{attempted} काम सफल। कोड: {codes}। यह भर्ती का निर्णय नहीं है।",
+    },
+    "mr": {
+        "limits": "साक्षी स्वाक्षरी केलेल्या नोंदीची अखंडता आणि चाचणीचा निकाल दाखवते. खरी ओळख, मूळ लेखकत्व, रनरबाहेरील काम किंवा बाहेरील मदत न घेतल्याचे ती सिद्ध करत नाही.",
+        "failed": "मागील प्रयत्नात किमान एक गुप्त चाचणी अयशस्वी झाली. पुढील प्रयत्नापूर्वी ब्रीफमधील प्रत्येक ओळ लाइव्ह प्रिव्ह्यूशी ताडून पाहा.",
+        "passed": "सर्व {passed}/{total} गुप्त चाचण्या उत्तीर्ण झाल्या. आता तुम्ही स्वाक्षरी केलेले कार्ड जारी करू शकता.",
+        "untested": "गुप्त चाचण्या चालवण्यापूर्वी हेडर, रिकाम्या जागा, अवैध ओळी आणि रकमेचे नियम कसे काम करतात ते लाइव्ह प्रिव्ह्यूमध्ये पाहा.",
+        "why": "नियमांनी स्थिती '{status}' ठरवली. स्थानिक रनर: {succeeded}/{attempted} कामे यशस्वी. कोड: {codes}. हा नोकरीचा निर्णय नाही.",
+    },
+}
+
+
+def _local_answer(language, topic, fallback, **values):
+    text = LOCAL_ANSWERS.get(language, {}).get(topic)
+    return text.format(**values) if text else fallback
+
+
 def _deterministic_answer(lower_q, context, language="en"):
     status = context["status"]
     codes = context["blocking_codes"] or context["finding_codes"]
@@ -440,13 +538,17 @@ def _deterministic_answer(lower_q, context, language="en"):
             "Saakshi proves cryptographic integrity of signed records and scoped test outcomes under this host's keys. "
             "It does not prove real-world identity, original authorship, off-runner work, or absence of outside help."
         )
+        answer = _local_answer(language, "limits", answer)
     elif any(word in lower_q for word in ("repair", "hint", "fail", "pass", "coach", "test", "दुरुस्ती")):
         if verdict and verdict.get("accepted") is False:
             answer = "Your latest run failed at least one hidden case. Compare each line of the brief with the live preview before the next try."
+            answer = _local_answer(language, "failed", answer)
         elif verdict and verdict.get("accepted"):
             answer = f"All {verdict['passed']}/{verdict['total']} hidden cases passed. You can preview the public card fields and issue the signed card."
+            answer = _local_answer(language, "passed", answer, passed=verdict["passed"], total=verdict["total"])
         else:
             answer = "Use the live preview table to inspect how headers, whitespace, malformed rows, and amount bounds behave before running the hidden tests."
+            answer = _local_answer(language, "untested", answer)
     elif any(word in lower_q for word in ("marathi", "मराठी")):
         answer = f"सद्यस्थिती: {status}. स्थानिक रनर: {runner['succeeded']}/{runner['attempted']}. ओळख किंवा मूळ लेखकत्व यावरून सिद्ध होत नाही."
     elif any(word in lower_q for word in ("hindi", "हिन्दी")):
@@ -458,6 +560,8 @@ def _deterministic_answer(lower_q, context, language="en"):
             f"({runner['succeeded']}/{runner['attempted']} brokered jobs succeeded). {reason_part} "
             "This is a policy triage outcome, never a hiring verdict."
         )
+        answer = _local_answer(language, "why", answer, status=status, codes=", ".join(codes) or "-",
+                               succeeded=runner["succeeded"], attempted=runner["attempted"])
     return {
         "answer": answer,
         "cited_codes": [code for code in codes if code in (context.get("finding_codes") or [])][:4],

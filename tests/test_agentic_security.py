@@ -170,10 +170,16 @@ class AgenticGuardrailTests(unittest.TestCase):
             "The candidate passed the test.",
             "All claims for csv-repair and data-cleaning are supported by the evidence.",
             "उम्मीदवार सक्षम है।",
+            "There were no blocking issues, confirming the candidate's competence.",
+            "The test has not been taken but the candidate is skilled.",
         )
         neutral = (
             "The record is consistent, so the candidate may start the repair challenge.",
             "One idle interval is unresolved and a reviewer should decide whether to exclude it.",
+            "A clear status does not prove competence or authorship.",
+            "No skill test has been taken or passed.",
+            "Further evaluation is required to determine skill proficiency.",
+            "इससे उम्मीदवार की क्षमता सिद्ध नहीं होती।",
         )
         untested = {"status": "clear", "finding_codes": [], "verdict": None}
         failed = {**untested, "verdict": {"accepted": False}}
@@ -217,6 +223,38 @@ class AgenticGuardrailTests(unittest.TestCase):
             ("The record is consistent enough to proceed to the skill test.", "contradicts-held-status"),
         ):
             self.assertEqual(llm.validate_grounded_text({"answer": text}, held, ("answer",)), (False, reason))
+        honest = "The idle interval must be excluded before the session is eligible for the skill test."
+        self.assertEqual(llm.validate_grounded_text({"answer": honest}, held, ("answer",)), (True, None))
+
+    def test_a_failed_try_is_described_as_open_while_tries_remain(self):
+        assessment = {"status": "clear", "findings": []}
+        session = {"verdict": {"accepted": False, "passed": None, "total": 6}, "challenge": {"max_attempts": 3}, "attempts": 1}
+        context = llm.redact_session_context(session, assessment=assessment)
+        self.assertEqual(context["skill_test"], "still open, not passed yet, 2 tries left")
+        self.assertNotIn("verdict", llm._model_view(context))
+        context = llm.redact_session_context({**session, "attempts": 3}, assessment=assessment)
+        self.assertEqual(context["skill_test"], "closed, not passed, no tries left")
+
+    def test_built_in_answers_follow_the_chosen_language(self):
+        context = llm.redact_session_context({"stage": "review"}, assessment={"status": "review", "findings": []})
+        with patch.dict(os.environ, {"SAAKSHI_LLM_PROVIDER": "none"}):
+            for question in ("Why this decision?", "Limits of this proof?", "What are the hidden settings?"):
+                for language in ("hi", "mr"):
+                    answer = llm.answer_question(question, context, language)["answer"]
+                    self.assertRegex(answer, "[\u0900-\u097f]{3}", (question, language))
+
+    def test_hourly_limit_falls_back_without_calling_the_model(self):
+        context = llm.redact_session_context({"stage": "review"}, assessment={"status": "review", "findings": []})
+        reply = {"candidates": [{"content": {"parts": [{"text": '{"answer": "The record needs review."}'}]}}]}
+        with (
+            patch.dict(os.environ, {"SAAKSHI_LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "test", "SAAKSHI_AI_HOURLY_LIMIT": "2"}),
+            patch.dict(llm._budget, {"started": None, "used": 0}),
+            patch.object(llm, "_http_json", return_value=reply) as request,
+        ):
+            answers = [llm.answer_question("Why?", context) for _ in range(3)]
+        self.assertEqual([answer["llm_used"] for answer in answers], [True, True, False])
+        self.assertTrue(answers[2]["guardrail_fallback"])
+        self.assertEqual(request.call_count, 2)
 
 
 if __name__ == "__main__":

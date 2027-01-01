@@ -370,7 +370,7 @@ export function Studio() {
               <button className="primary" disabled={busy} onClick={() => action(base + '/capture', {})}>Check work logs <ArrowRight size={17} /></button>
             </>}
             {session?.stage === 'review' && <>
-              <p className="fault">{session.assessment?.status === 'flagged' ? 'Fake/mismatched logs detected: ' : 'Suspicious gap detected: '}{session.assessment?.reason}</p>
+              <p className="fault">{session.assessment?.status === 'flagged' ? 'Mismatched logs detected: ' : 'Suspicious gap detected: '}{session.assessment?.reason}</p>
               <p className="review-note">{session.assessment?.status === 'flagged'
                 ? 'Because the logs claim runs that never happened, the agent blocks the skill test. You can issue a signed report noting insufficient evidence.'
                 : 'You are acting as the human reviewer. Choose whether to ignore the idle gap and let the candidate prove their skill, or reject for insufficient evidence.'}</p>

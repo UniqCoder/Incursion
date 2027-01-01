@@ -88,7 +88,7 @@ flowchart LR
 | Witness | Separate persisted local key and UTC timestamps. The demo verifier shows the single-host provenance. |
 | Verification | Browser WebCrypto with keys from the trusted app origin, issuer and witness key roles, payload validation, freshness checks and a live revocation lookup. Verify against the expected deployment origin. |
 | Deployment | Local FastAPI serves the built SPA and API from one origin. Vite proxies API during development. A local link works on the local laptop. Off-device sharing needs a reachable HTTPS deployment. |
-| Optional AI | After baseline evaluation, use local Ollama for explanations drawn from redacted inputs. A hosted Gemini adapter requires explicit authorization and separate redaction review. Verdicts stay deterministic. |
+| Optional AI | The Gemini API writes explanations from redacted, synthetic session metadata. A safety check replaces replies that overclaim, and built-in text takes over if Gemini is unreachable. Groq, other OpenAI-compatible services and local Ollama are alternatives. Verdicts stay deterministic. |
 
 ## 5. Data contracts and state
 
@@ -150,7 +150,7 @@ Invitations are limited to one synthetic employer per card. A random code is del
 
 ## 8. Interface and demo
 
-Use warm paper, violet, citrus, and Fahkwang display typography. The landing page uses a Three.js evidence lattice and a clearly labeled example card to explain the product. Studio keeps its four-step rail, one active action, and an adjacent agent trace. The recruiter sees a compact card, the strongest claim, the source and judge receipts, and the claim limits. On small screens the primary action precedes supporting evidence. Use accessible semantic controls, visible focus, and reduced-motion support.
+Use warm paper, violet, citrus, and Figtree typography. The landing page uses a Three.js evidence lattice and a clearly labeled example card to explain the product. Studio keeps its four-step rail, one active action, and an adjacent agent trace. The recruiter sees a compact card, the strongest claim, the source and judge receipts, and the claim limits. On small screens the primary action precedes supporting evidence. Use accessible semantic controls, visible focus, and reduced-motion support.
 
 **Pitch order.** Replay the session, show why the agent picked CSV repair, demonstrate one failing repair, pass the challenge with the correct mapping, issue the card, then verify and revoke it. Lead with the repair and use revocation as a trust check. Keep a clean session available for restart.
 

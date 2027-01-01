@@ -14,6 +14,16 @@ docker compose up --build -d
 
 Open [the landing page](http://127.0.0.1:8000/) and choose **Try the live demo**. The app generates its local database and signing keys on first start.
 
+## Turn on Gemini
+
+Gemini explains each decision in English, Hindi or Marathi. It sees only redacted, synthetic session metadata and never decides a result or awards a skill.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Copy `.env.example` to `.env` and put the key after `GEMINI_API_KEY=`. Git ignores `.env`.
+3. Restart the app. The agent console should show **GEMINI** as the provider.
+
+If Gemini is unreachable or a reply fails the safety check, the app shows its built-in text. Everything else works without a key.
+
 ## Run locally on Windows
 
 With Python 3.10+ and Node.js 20.19+ installed, run these from the project directory in PowerShell.

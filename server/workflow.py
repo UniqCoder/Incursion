@@ -39,7 +39,10 @@ def normalize(
         item = raw_item.strip() if trim_items else raw_item
         raw_amount = (row[amount_key] or "").strip() if trim_items else (row[amount_key] or "")
         try:
-            amount = int(raw_amount)
+            try:
+                amount = int(raw_amount)
+            except ValueError:
+                raise ValueError(f"The amount {raw_amount.strip()!r} is not a whole number") from None
             invalid_amount = (
                 amount < 0 if amount_rule == "nonnegative"
                 else amount <= 0 if amount_rule == "positive"

@@ -38,15 +38,8 @@ Open **Metrics** for the three labeled demo fixtures and the separate [v2 held-o
 
 The three demo fixtures are a smoke test. The local runner matched 14/16 reference decisions on a separate set using actual process execution against synthetic inputs. It referred one expected flag to review and cleared one case that warranted review. See the [fresh set, historical results, and evaluation limits](EVALUATION.md).
 
-## Recording plan (approximately 4 minutes)
+## Recording plan
 
-| Time | Show |
-| --- | --- |
-| 0:00–0:25 | Explain why verifying the signature and testing competence are separate. Point to the synthetic data label. |
-| 0:25–1:35 | Genuine persona, consent, agent trace, one wrong repair, then read the brief aloud and pass all six cases and a signed card. Open the genuine card and verify an edited copy beside it. |
-| 1:35–2:20 | Padded persona and the reviewer decision to exclude idle activity. Show the tested card with its review note. |
-| 2:20–2:55 | Scripted persona, runner contradiction, human disposition, and signed assessment with no skill award. |
-| 2:55–3:35 | On the genuine card, show hidden identity, choose disclosure fields, open the employer invitation, and redeem once. |
-| 3:35–4:15 | Show live fixture metrics and an independent first-time reviewer's timed result. Explain the local witness and source limitations. |
+Follow the [timed demo video script](DEMO_VIDEO.md).
 
 For submission, publish the source repository and recording links and check them as a signed-out viewer. A reachable HTTPS deployment is needed if including a live link outside the recording laptop.
