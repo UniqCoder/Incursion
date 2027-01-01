@@ -15,7 +15,14 @@ Open [the landing page](http://127.0.0.1:8000/) and [the readiness endpoint](htt
 
 The container runs as a non-root user with a read-only root filesystem. Compose mounts persistent state at `/var/lib/saakshi` and scratch space at `/tmp`. Persist the entire state volume so the database and runner signing key survive replacement. Back up the volume with the service stopped, or use a coordinated SQLite backup plus the runner key. Restoring only the database leaves previously issued execution receipts without their original trust key.
 
-To turn on the optional AI explanations, copy `.env.example` to `.env`, fill in one provider and run `docker compose up -d` again. The file is passed to the container at start and is never copied into the image. Inside a container `127.0.0.1` means the container itself, so a local Ollama must be reachable at another address, such as the host's Docker bridge address.
+To turn on the optional AI explanations, copy `.env.example` to `.env`, fill in one provider and run `docker compose up -d` again. The file is passed to the container at start and is never copied into the image.
+
+Inside a container `127.0.0.1` means the container itself, so a local Ollama needs one more setting:
+
+- **Linux:** add `COMPOSE_FILE=compose.yaml:compose.ollama.yaml` to `.env`. The container then shares the host network and reaches Ollama on loopback, without exposing Ollama to other machines. The app still binds to loopback by default.
+- **Docker Desktop on Windows or macOS:** set `OLLAMA_HOST=http://host.docker.internal:11434` instead. This route has not been tested.
+
+Check `/api/agent/status` to see the configured provider. If the model cannot be reached, the app shows its built-in text and marks the reply as a fallback.
 
 ## Publish a judge demo
 

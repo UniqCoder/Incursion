@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, BadgeCheck, Braces, Cpu, Fingerprint, GitBranch, LockKeyhole, ScanLine, ShieldCheck, Sparkles, Terminal } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { useReducedMotion } from 'motion/react'
+import { modelName } from './api'
 import { Footer, Header, useAgentStatus } from './shell'
 
 const EvidenceScene = lazy(() => import('./EvidenceScene'))
@@ -64,15 +65,15 @@ const usps = [
   {
     icon: Sparkles,
     kicker: '4. PRIVACY + SAFE AI',
-    title: 'Name hidden + Gemini guardrail',
-    body: 'Public cards hide name, college, and raw files; a 1-time code reveals identity to one employer. Gemini explains decisions in EN/MR/HI from redacted data only.',
+    title: 'Name hidden + AI guardrail',
+    body: 'Public cards hide name, college, and raw files; a 1-time code reveals identity to one employer. An optional AI model explains decisions in EN/MR/HI from redacted data only.',
   },
 ]
 
 export function Landing() {
   const reducedMotion = useReducedMotion()
   const agent = useAgentStatus()
-  const engineLabel = agent?.configured ? `${agent.provider.toUpperCase()} · ${agent.model}` : 'DETERMINISTIC POLICY ENGINE'
+  const engineLabel = agent?.configured ? `${agent.provider.toUpperCase()} · ${modelName(agent.model)}` : 'DETERMINISTIC POLICY ENGINE'
 
   return <>
     <Header />
@@ -151,7 +152,7 @@ export function Landing() {
         </ol>
         <div className="copilot-lane">
           <span className="lane-label"><Sparkles size={13} /> SIDECAR AI LAYER</span>
-          <p><strong>Redaction wall</strong> (strips PII, IDs &amp; raw files) → <strong>Gemini API</strong> (briefs, EN/MR/HI &amp; judge Q&amp;A) → <strong>Deterministic guardrail</strong> (blocks overreach &amp; falls back safely)</p>
+          <p><strong>Redaction wall</strong> (strips PII, IDs &amp; raw files) → <strong>Optional AI model</strong> (briefs, EN/MR/HI &amp; judge Q&amp;A) → <strong>Deterministic guardrail</strong> (blocks overreach &amp; falls back safely)</p>
         </div>
       </section>
 

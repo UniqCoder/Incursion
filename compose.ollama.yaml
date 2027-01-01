@@ -1,0 +1,9 @@
+# Linux only: share the host network so the container can reach an Ollama that listens on 127.0.0.1.
+# The app itself still listens on loopback unless SAAKSHI_BIND says otherwise.
+services:
+  studio:
+    network_mode: host
+    ports: !reset []
+    command: ["python", "-m", "uvicorn", "server.main:app", "--host", "${SAAKSHI_BIND:-127.0.0.1}", "--port", "${SAAKSHI_PORT:-8000}", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${SAAKSHI_PORT:-8000}/api/health', timeout=3).close()"]

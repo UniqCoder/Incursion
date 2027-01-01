@@ -46,6 +46,11 @@ export type LlmStatus = {
   model: string
   configured: boolean
 }
+/** Show `gemma-4-E4B-it-qat` rather than a full registry path and tag. */
+export function modelName(model: string) {
+  const name = model.split('/').pop() ?? model
+  return model.includes('/') ? name.split(':')[0].replace(/-GGUF$/i, '') : name
+}
 export type RepairPreview = {
   ok: boolean
   rows: [string, string | number][]

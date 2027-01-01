@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   api,
   ApiError,
+  modelName,
   personas,
   type AgentAnswer,
   type AmountRule,
@@ -199,7 +200,7 @@ function AskAgentPanel({ session }: { session: Session }) {
     {answer && <div className="ask-answer" role="status">
       <p>{answer.answer}</p>
       <div className="agent-badge">
-        <Sparkles size={12} /> {answer.llm_used ? `${answer.provider.toUpperCase()} (${answer.model}) · GUARDRAIL PASS` : 'LOCAL POLICY FALLBACK'}
+        <Sparkles size={12} /> {answer.llm_used ? `${answer.provider.toUpperCase()} (${modelName(answer.model)}) · GUARDRAIL PASS` : 'LOCAL POLICY FALLBACK'}
         {answer.guardrail_fallback && <span> · safe fallback</span>}
       </div>
     </div>}
@@ -411,7 +412,7 @@ export function Studio() {
         </motion.section>
 
         <aside className="panel trace agent-console">
-          <div className="trace-title"><span className="console-icon"><Cpu size={17} /></span><div><h2>Agent console</h2><span className="console-sub">{session?.llm_status?.configured ? `${session.llm_status.provider.toUpperCase()} · ${session.llm_status.model}` : 'DETERMINISTIC POLICY CORE'}</span></div>
+          <div className="trace-title"><span className="console-icon"><Cpu size={17} /></span><div><h2>Agent console</h2><span className="console-sub">{session?.llm_status?.configured ? `${session.llm_status.provider.toUpperCase()} · ${modelName(session.llm_status.model)}` : 'DETERMINISTIC POLICY CORE'}</span></div>
             <span className="trace-state" data-live={Boolean(session?.events.length)}><i /> {session?.events.length ? 'ACTIVE' : 'STANDBY'}</span>
           </div>
           {session?.events.length ? <>
