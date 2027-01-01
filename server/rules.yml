@@ -8,3 +8,7 @@ rules:
     events: [workflow.row_validation, workflow.completed]
     importance: 0.60
     prior: [1, 3]
+  - id: schema-recovery
+    events: [workflow.error, workflow.rollback, workflow.completed]
+    importance: 0.72
+    prior: [1, 2]

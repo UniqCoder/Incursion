@@ -19,8 +19,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
-from . import engine
-from .agent import POLICY
+from . import engine, llm
+from .agent import POLICY, build_agent_steps, build_reviewer_dossier, compute_counterfactuals
 from .evaluation import evaluate
 from .runner import LocalRunner, RunnerUnavailable
 
@@ -71,6 +71,7 @@ def db(write=False):
 
 @asynccontextmanager
 async def lifespan(app):
+    llm.load_dotenv()
     DATA.mkdir(parents=True, exist_ok=True)
     with db(write=True) as connection:
         for statement in SCHEMA.split(";"):
@@ -159,6 +160,22 @@ class Repair(Body):
     attempt_id: str = Field(pattern=r"^[a-f0-9-]{36}$")
     input_path: str = Field(max_length=80)
     row_policy: Literal["skip", "keep", "stop"]
+    header_mode: Literal["strict", "case_insensitive", "remap_sku"] = "strict"
+    trim_items: StrictBool = True
+    amount_rule: Literal["nonnegative", "positive", "allow_negative"] = "nonnegative"
+
+
+class PreviewRepair(Body):
+    input_path: str = Field(max_length=80)
+    row_policy: Literal["skip", "keep", "stop"]
+    header_mode: Literal["strict", "case_insensitive", "remap_sku"] = "strict"
+    trim_items: StrictBool = True
+    amount_rule: Literal["nonnegative", "positive", "allow_negative"] = "nonnegative"
+
+
+class AskAgent(Body):
+    question: str = Field(min_length=1, max_length=300)
+    language: Literal["en", "mr", "hi"] = "en"
 
 
 class Issue(Body):
@@ -195,7 +212,28 @@ def present(connection, session):
                      if name not in ("submissions", "witness", "runtime", "runner_receipt", "judge_receipt")}
     if session["challenge"]:
         public_fields["challenge"] = {name: value for name, value in session["challenge"].items() if name != "variant"}
-    return {**public_fields, "events": events, "evidence_intact": intact}
+    assessment = session.get("assessment")
+    decision = session.get("decision")
+    if assessment:
+        counterfactuals = compute_counterfactuals(assessment)
+        dossier = build_reviewer_dossier(events, assessment, decision)
+        brief = session.get("brief")
+        agent_steps = build_agent_steps(events, intact, assessment, decision, brief)
+    else:
+        counterfactuals = []
+        dossier = None
+        brief = None
+        agent_steps = []
+    return {
+        **public_fields,
+        "events": events,
+        "evidence_intact": intact,
+        "agent_steps": agent_steps,
+        "counterfactuals": counterfactuals,
+        "dossier": dossier,
+        "brief": brief,
+        "llm_status": llm.detect_provider(),
+    }
 
 
 def require_evidence(connection, session):
@@ -286,6 +324,14 @@ def capture(session_id: str):
                     assessment.update(status="review", action="request_review",
                                       reason="No registered skill test matches the observed work sequence.")
                 session.update(stage="review")
+            dossier = build_reviewer_dossier(evidence, assessment, decision)
+            redacted = llm.redact_session_context(
+                {**session, "events": evidence},
+                assessment=assessment,
+                decision=decision,
+                dossier=dossier,
+            )
+            session["brief"] = llm.generate_brief(redacted)
             save_session(connection, session)
         return present(connection, session)
 
@@ -329,8 +375,14 @@ def repair(session_id: str, body: Repair):
             raise HTTPException(422, "Choose an input from the challenge workspace.")
         if session["attempts"] >= challenge["max_attempts"]:
             raise HTTPException(409, "Attempt limit reached. Start a new session to try again.")
-        passed = engine.judge(body.input_path, body.row_policy, challenge.get("variant"))
-        verdict = {"passed": passed, "total": challenge["total"], "accepted": passed == challenge["total"]}
+        verdict = engine.diagnose_repair(
+            body.input_path,
+            body.row_policy,
+            challenge.get("variant"),
+            header_mode=body.header_mode,
+            trim_items=body.trim_items,
+            amount_rule=body.amount_rule,
+        )
         session["attempts"] += 1
         session["verdict"] = verdict
         session["submissions"][body.attempt_id] = {"request": body.model_dump(), "verdict": verdict}
@@ -339,11 +391,52 @@ def repair(session_id: str, body: Repair):
                 session["judge_receipt"] = envelope(connection, "judge", {
                     "schema": "saakshi.judge.v1", "head": evidence[-1]["digest"],
                     "suite": challenge["suite"], "variant": challenge["variant"],
-                    "skill": "csv-repair", "passed": passed, "total": challenge["total"],
+                    "skill": "csv-repair", "passed": verdict["passed"], "total": verdict["total"],
                 })
             session["stage"] = "preview"
         save_session(connection, session)
         return present(connection, session)
+
+
+@app.post("/api/sessions/{session_id}/preview-repair")
+def preview_repair(session_id: str, body: PreviewRepair):
+    with db() as connection:
+        session = load_session(connection, session_id)
+        if session["stage"] != "challenge":
+            raise HTTPException(409, "There is no active repair workspace.")
+        if body.input_path not in session["challenge"]["options"]:
+            raise HTTPException(422, "Choose an input from the challenge workspace.")
+        return engine.preview_repair(
+            body.input_path,
+            body.header_mode,
+            body.trim_items,
+            body.row_policy,
+            body.amount_rule,
+        )
+
+
+@app.post("/api/sessions/{session_id}/ask")
+def ask_agent(session_id: str, body: AskAgent):
+    with db() as connection:
+        session = load_session(connection, session_id)
+        events, _ = engine.read_evidence(connection, session_id, session.get("persona", "genuine"))
+        assessment = session.get("assessment")
+        if not assessment:
+            raise HTTPException(409, "Replay the workflow before asking the agent.")
+        decision = session.get("decision")
+        dossier = build_reviewer_dossier(events, assessment, decision)
+        redacted = llm.redact_session_context(
+            {**session, "events": events},
+            assessment=assessment,
+            decision=decision,
+            dossier=dossier,
+        )
+        return llm.answer_question(body.question, redacted, language=body.language)
+
+
+@app.get("/api/agent/status")
+def agent_status():
+    return llm.detect_provider()
 
 
 @app.post("/api/sessions/{session_id}/issue")

@@ -2,7 +2,65 @@ export type Stage = 'capture' | 'review' | 'challenge' | 'preview' | 'issued'
 export const personas = { genuine: 'Genuine worker', padded: 'Padded profile', scripted: 'Scripted fake' }
 export type Persona = keyof typeof personas
 export type Assessment = 'clear' | 'review' | 'flagged'
-export type Verdict = { passed: number; total: number; accepted: boolean }
+export type HeaderMode = 'strict' | 'case_insensitive' | 'remap_sku'
+export type AmountRule = 'nonnegative' | 'positive' | 'allow_negative'
+export type RowPolicy = 'stop' | 'keep' | 'skip'
+export type Verdict = {
+  passed: number
+  total: number
+  accepted: boolean
+  failed_categories?: string[]
+  hint?: string
+}
+export type AgentStep = {
+  tool: string
+  label: string
+  status: 'ok' | 'warn' | 'blocked'
+  summary: string
+}
+export type Counterfactual = {
+  finding: string
+  target_status: Assessment
+  change_needed: string
+}
+export type ReviewerDossier = {
+  risk_level: 'low' | 'medium' | 'high'
+  recommended_action: string
+  reviewer_question: string
+  event_count: number
+  blocking_codes: string[]
+  counterfactuals: Counterfactual[]
+  limits: string[]
+}
+export type AgentBrief = {
+  summary: string
+  reviewer_question: string
+  limit_note: string
+  provider: string
+  model: string
+  llm_used: boolean
+  guardrail_fallback: boolean
+  guardrail_reason?: string
+}
+export type LlmStatus = {
+  provider: string
+  model: string
+  configured: boolean
+}
+export type RepairPreview = {
+  ok: boolean
+  rows: [string, string | number][]
+  error: string | null
+}
+export type AgentAnswer = {
+  answer: string
+  cited_codes: string[]
+  provider: string
+  model: string
+  llm_used: boolean
+  guardrail_fallback: boolean
+  guardrail_reason?: string
+}
 export type Session = {
   id: string
   stage: Stage
@@ -30,7 +88,23 @@ export type Session = {
     probe?: { template: string; suite: string; checks: string[] }
     claims: { skill: string; importance: number; uncertainty: number; priority: number; template: string | null }[]
   } | null
-  challenge: { broken_path: string; available_path: string; options: string[]; max_attempts: number; total: number } | null
+  challenge: {
+    broken_path: string
+    available_path: string
+    options: string[]
+    header_modes?: HeaderMode[]
+    amount_rules?: AmountRule[]
+    max_attempts: number
+    total: number
+    combinations?: number
+    suite?: string
+    preview_sample?: string
+  } | null
+  agent_steps?: AgentStep[]
+  counterfactuals?: Counterfactual[]
+  dossier?: ReviewerDossier | null
+  brief?: AgentBrief | null
+  llm_status?: LlmStatus
 }
 
 export class ApiError extends Error {

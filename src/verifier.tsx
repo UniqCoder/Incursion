@@ -84,7 +84,7 @@ export function Verifier({ id }: { id?: string }) {
   return <>
     <Header />
     <main className="workspace verify-workspace">
-      <div className="workspace-heading"><div><div className="breadcrumb"><span>EMPLOYER VIEW</span></div><h1>Verify a card<span>.</span></h1></div>
+      <div className="workspace-heading"><div><div className="breadcrumb"><span>DOSSIER VERIFIER</span></div><h1>Verify a dossier<span>.</span></h1></div>
         {id && <select aria-label="Card language" value={languageCode} onChange={(event) => setLanguageCode(event.target.value as keyof typeof language)}>
           <option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option>
         </select>}
@@ -130,7 +130,10 @@ export function Verifier({ id }: { id?: string }) {
       </div>}
       {result?.status === 'active' && <section className="panel timed-check">
         <p>For a timed reviewer check, identify the result and one limit of this record, then finish the check.</p>
-        <button className="secondary" disabled={elapsed !== undefined} onClick={() => setElapsed(performance.now() / 1000)}>Finish timed check</button>
+        <div className="action-row">
+          <button className="secondary" disabled={elapsed !== undefined} onClick={() => setElapsed(performance.now() / 1000)}>Finish timed check</button>
+          {id && !edited && <a className="text-button" href={'/verify/' + id + '?demo=edited'}>Compare tampered copy</a>}
+        </div>
         {elapsed !== undefined && <p role="status"><strong>{elapsed.toFixed(1)} seconds</strong> · {elapsed < 60 ? 'Within the 60-second target' : 'Over the 60-second target'}</p>}
       </section>}
       <Footer />

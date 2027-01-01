@@ -10,9 +10,11 @@ const witnessSchema = z.object({
   schema: z.literal('saakshi.witness.v1'), head: digest, observed_at: time, runtime_digest: digest.optional(),
 })
 const judgeSchema = z.object({
-  schema: z.literal('saakshi.judge.v1'), head: digest, suite: z.literal('csv-repair.v2'),
+  schema: z.literal('saakshi.judge.v1'), head: digest, suite: z.enum(['csv-repair.v2', 'csv-repair.v3']),
   variant: z.string().regex(/^[a-f0-9]{16}$/), skill: z.literal('csv-repair'),
-  passed: z.literal(4), total: z.literal(4),
+  passed: z.number().int().positive(), total: z.number().int().positive(),
+}).refine((data) => data.passed === data.total && data.total === (data.suite === 'csv-repair.v2' ? 4 : 6), {
+  message: 'Judge receipt test count does not match the suite.',
 })
 const runnerSchema = z.object({
   schema: z.literal('saakshi.runner.v1'), scope: z.literal('local-brokered-csv.v1'),
@@ -27,7 +29,11 @@ const cardSchema = z.object({
   witness: envelope,
   assessment: z.enum(['clear', 'review', 'flagged']).default('clear'),
   review: z.enum(['continue', 'insufficient']).nullable().default(null),
-  tested: z.object({ id: z.literal('csv-repair'), passed: z.literal(4), total: z.literal(4) }).nullable(),
+  tested: z.object({
+    id: z.literal('csv-repair'),
+    passed: z.number().int().positive(),
+    total: z.number().int().positive(),
+  }).refine((data) => data.passed === data.total && (data.total === 4 || data.total === 6)).nullable(),
   observed: z.array(z.literal('workflow-repair')).max(1),
   inferred: z.array(z.literal('data-cleaning')).max(1),
   policy: z.literal('saakshi.evidence.v2').optional(),
